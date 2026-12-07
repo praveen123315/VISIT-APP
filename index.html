@@ -719,7 +719,18 @@ button.fig:hover { background: var(--surface); box-shadow: var(--shadow-2); tran
   .table td.col-main { padding: 0 34px 4px 0; }
   .table td.col-act { display: flex; flex-wrap: wrap; gap: 8px; }
   .table td.col-sel { top: 12px; }
-}</style>
+}
+
+/* ---- View-only login (Viewer): hide every control that changes data ---- */
+body.is-viewer [data-act="add"], body.is-viewer [data-act="add-lead"], body.is-viewer [data-act="import"],
+body.is-viewer [data-act="plan"], body.is-viewer [data-act="assign"], body.is-viewer [data-act="delete"],
+body.is-viewer [data-act="select-all"], body.is-viewer [data-act="clear-sel"], body.is-viewer [data-act="edit"],
+body.is-viewer [data-act="edit-visit"], body.is-viewer [data-act="cancel-visit"], body.is-viewer [data-act="checkin"],
+body.is-viewer [data-act="checkout"], body.is-viewer [data-act="punch-in"], body.is-viewer [data-act="punch-out"],
+body.is-viewer [data-act="link"], body.is-viewer [data-act="reject"], body.is-viewer [data-go="plan"],
+body.is-viewer .bulkbar, body.is-viewer .col-sel, body.is-viewer .plan-form { display: none !important; }
+body.is-viewer .plan-grid { grid-template-columns: 1fr; }
+</style>
 </head>
 <body>
   <div id="busybar" aria-hidden="true"></div>
@@ -1076,7 +1087,7 @@ button.fig:hover { background: var(--surface); box-shadow: var(--shadow-2); tran
 
   /** Salespeople as an array (admin screens). Never throws: an empty list just leaves the dropdown empty. */
   SV.users = async function () {
-    try { return (await SV.read('userList')).data.users; } catch (e) { return []; }
+    try { return (await SV.read('userList')).data.users.filter(function (u) { return u.Role !== 'Viewer'; }); } catch (e) { return []; }
   };
 
   SV.customers = async function () {
@@ -1427,6 +1438,7 @@ button.fig:hover { background: var(--surface); box-shadow: var(--shadow-2); tran
 
   /* ---------- CSV export (guards against spreadsheet formula injection) ---------- */
   SV.downloadCsv = function (filename, columns, rows) {
+    if (SV.isViewer && SV.isViewer() && !/^attendance-/.test(String(filename || ''))) { SV.toast('error', 'This login can download Attendance and Reports only.'); return; }
     const cell = function (v) {
       let s = v == null ? '' : String(v);
       if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
@@ -2420,7 +2432,7 @@ button.fig:hover { background: var(--surface); box-shadow: var(--shadow-2); tran
     catch (e) { ctl.close(); SV.fail(e); return; }
     if (ctl.closed) return;
     const c = isLead ? r.lead : r.account;
-    const canEdit = isLead || admin;
+    const canEdit = !SV.isViewer() && (isLead || admin);
     const kv = function (k, v) { return v ? '<div><dt>' + esc(k) + '</dt><dd>' + v + '</dd></div>' : ''; };
     const visits = r.visits.map(function (v) {
       SV.visits.remember(v);
@@ -2450,11 +2462,12 @@ button.fig:hover { background: var(--surface); box-shadow: var(--shadow-2); tran
       (c.Lat != null ? '<a class="btn btn-ghost" href="' + esc(SV.maps.navUrl(c.Lat, c.Lng)) + '" target="_blank" rel="noopener">' + icon('navigate') + 'Navigate</a>' : '') +
       (admin && isLead ? '<button class="btn btn-ghost" data-convert>Convert to account</button>' : '') +
       (canEdit ? '<button class="btn btn-ghost" data-edit>' + icon('edit') + 'Edit</button>' : '') +
-      '<button class="btn btn-primary" data-plan>' + icon('calendar') + 'Plan visit</button>';
+      (SV.isViewer() ? '' : '<button class="btn btn-primary" data-plan>' + icon('calendar') + 'Plan visit</button>');
     ctl.root.querySelector('.modal').appendChild(foot);
     if (c.Lat != null) SV.maps.show(ctl.q('#cd-map'), { markers: [{ lat: c.Lat, lng: c.Lng, title: c.Company, color: SV.maps.COLORS.planned }] });
     else ctl.q('#cd-map').innerHTML = '<div class="map-fallback"><p class="muted">Location not set</p></div>';
-    foot.querySelector('[data-plan]').addEventListener('click', function () { ctl.close(); SV.go('plan', isLead ? { lead: id } : { account: id }); });
+    const planBtn = foot.querySelector('[data-plan]');
+    if (planBtn) planBtn.addEventListener('click', function () { ctl.close(); SV.go('plan', isLead ? { lead: id } : { account: id }); });
     const edit = foot.querySelector('[data-edit]');
     if (edit) edit.addEventListener('click', function () { ctl.close(); openForm(type, c, done); });
     const conv = foot.querySelector('[data-convert]');
@@ -2470,16 +2483,16 @@ button.fig:hover { background: var(--surface); box-shadow: var(--shadow-2); tran
     return {
       title: isLead ? 'Leads' : 'Accounts',
       async render(root) {
-        const admin = SV.isAdmin(), S = SV.state.settings;
+        const admin = SV.seesAll(), ro = SV.isViewer(), S = SV.state.settings;
         const plural = isLead ? 'leads' : 'accounts';
-        const canAdd = isLead || admin;
+        const canAdd = !ro && (isLead || admin);
         root.innerHTML =
           '<div class="page-head"><div><h1>' + (isLead ? 'Leads' : 'Accounts') + '</h1><p class="page-sub" id="pc-sub"></p></div><div class="head-actions">' +
           (canAdd ? '<button class="btn btn-ghost" data-act="import">' + icon('upload') + 'Import Excel</button>' : '') +
-          (admin ? '<button class="btn btn-ghost" data-act="export">' + icon('download') + 'Export CSV</button>' : '') +
+          (admin && !ro ? '<button class="btn btn-ghost" data-act="export">' + icon('download') + 'Export CSV</button>' : '') +
           (canAdd ? '<button class="btn btn-primary" data-act="add">' + icon('plus') + 'Add ' + (isLead ? 'lead' : 'account') + '</button>' : '') + '</div></div>' +
           '<div class="toolbar" id="pc-tools"></div>' +
-          (admin ? '<div class="bulkbar" id="pc-bulk" hidden></div>' : '') +
+          (admin && !ro ? '<div class="bulkbar" id="pc-bulk" hidden></div>' : '') +
           '<div id="pc-list">' + SV.skeleton(5) + '</div>';
         const listEl = root.querySelector('#pc-list');
         const pick = function (d) { const a = d && (isLead ? d.leads : d.accounts); return Array.isArray(a) ? a : []; };
@@ -2532,7 +2545,7 @@ button.fig:hover { background: var(--surface); box-shadow: var(--shadow-2); tran
           }
           if (!f.length) { listEl.innerHTML = SV.empty({ icon: 'search', title: 'Nothing matches', text: 'Try a different search or clear the filters.' }); return; }
           const cols = [];
-          if (admin) cols.push({ label: '<input type="checkbox" id="pc-all" aria-label="Select all shown">', mobileLabel: '', cls: 'col-sel', render: function (r) { return '<input type="checkbox" data-sel="' + esc(idOf(r)) + '" aria-label="Select ' + esc(r.Company) + '"' + (st.sel.has(idOf(r)) ? ' checked' : '') + '>'; } });
+          if (admin && !ro) cols.push({ label: '<input type="checkbox" id="pc-all" aria-label="Select all shown">', mobileLabel: '', cls: 'col-sel', render: function (r) { return '<input type="checkbox" data-sel="' + esc(idOf(r)) + '" aria-label="Select ' + esc(r.Company) + '"' + (st.sel.has(idOf(r)) ? ' checked' : '') + '>'; } });
           cols.push({ label: 'Customer', mobileLabel: '', cls: 'col-main', render: function (r) { return '<button class="link strong" data-act="open" data-id="' + esc(idOf(r)) + '">' + esc(r.Company) + '</button><span class="sub">' + esc(r.ContactPerson) + '</span>'; } });
           cols.push({ label: 'Mobile', render: function (r) { return r.Mobile ? '<a href="tel:' + esc(telOf(r.Mobile)) + '">' + esc(r.Mobile) + '</a>' : '—'; } });
           cols.push({ label: 'Location', render: function (r) { return esc([r.City, r.State].filter(Boolean).join(', ')) + (r.Lat == null ? ' <span class="chip c-mute" title="No map location">No pin</span>' : ''); } });
@@ -2689,7 +2702,7 @@ button.fig:hover { background: var(--surface); box-shadow: var(--shadow-2); tran
   SV.pages.plan = {
     title: 'Visit Plan',
     async render(root, q) {
-      const admin = SV.isAdmin(), today = SV.today();
+      const admin = SV.seesAll(), today = SV.today();
       root.innerHTML =
         '<div class="page-head"><div><h1>Visit Plan</h1><p class="page-sub" id="vp-sub"></p></div></div>' +
         '<div class="plan-grid"><section class="panel plan-form"><h2 class="panel-h">Plan a visit</h2><form id="vp-form" novalidate>' +
@@ -2933,7 +2946,7 @@ button.fig:hover { background: var(--surface); box-shadow: var(--shadow-2); tran
   SV.pages.today = {
     title: "Today's Visits",
     async render(root) {
-      const admin = SV.isAdmin();
+      const admin = SV.seesAll();
       root.innerHTML =
         '<div class="page-head"><div><h1>Today\'s Visits</h1><p class="page-sub" id="td-sub"></p></div><div class="head-actions">' +
         '<button class="btn btn-ghost" data-act="locate">' + icon('locate') + 'Show my location</button>' +
@@ -3030,12 +3043,12 @@ button.fig:hover { background: var(--surface); box-shadow: var(--shadow-2); tran
   SV.pages.history = {
     title: 'Visit History',
     async render(root) {
-      const admin = SV.isAdmin(), today = SV.today();
+      const admin = SV.seesAll(), today = SV.today();
       const st = { from: SV.addDays(today, -30), to: today, owner: '', status: '', flagged: false, q: '', limit: 50, logs: [], showMap: true };
       root.innerHTML =
         '<div class="page-head"><div><h1>Visit History</h1><p class="page-sub" id="vh-sub"></p></div><div class="head-actions">' +
         '<button class="btn btn-ghost" data-act="toggle-map" id="vh-maptoggle">' + icon('pin') + 'Hide map</button>' +
-        '<button class="btn btn-ghost" data-act="export">' + icon('download') + 'Export CSV</button></div></div>' +
+        (SV.isViewer() ? '' : '<button class="btn btn-ghost" data-act="export">' + icon('download') + 'Export CSV</button>') + '</div></div>' +
         '<div class="toolbar wrap" id="vh-tools">' +
         '<label class="mini">From<input class="input" type="date" id="vh-from" value="' + st.from + '" max="' + today + '"></label>' +
         '<label class="mini">To<input class="input" type="date" id="vh-to" value="' + st.to + '"></label>' +
@@ -3273,7 +3286,7 @@ button.fig:hover { background: var(--surface); box-shadow: var(--shadow-2); tran
   SV.pages.attendance = {
     title: 'Attendance',
     async render(root) {
-      const admin = SV.isAdmin(), today = SV.today();
+      const admin = SV.seesAll(), today = SV.today();
       const st = { from: today.slice(0, 8) + '01', to: today, owner: '', rows: [], summary: [], limit: 60 };
       root.innerHTML =
         '<div class="page-head"><div><h1>Attendance</h1><p class="page-sub" id="at-sub"></p></div><div class="head-actions">' +
@@ -3290,7 +3303,7 @@ button.fig:hover { background: var(--surface); box-shadow: var(--shadow-2); tran
       if (admin) {
         SV.users().then(function (list) {
           const sel = root.querySelector('#at-owner'); if (!sel || !root.isConnected) return;
-          sel.insertAdjacentHTML('beforeend', list.filter(function (x) { return x.Role !== 'Admin'; }).map(function (x) { return '<option value="' + esc(x.UserID) + '"' + (x.UserID === st.owner ? ' selected' : '') + '>' + esc(x.FullName) + (x.Active ? '' : ' (inactive)') + '</option>'; }).join(''));
+          sel.insertAdjacentHTML('beforeend', list.filter(function (x) { return x.Role === 'Sales'; }).map(function (x) { return '<option value="' + esc(x.UserID) + '"' + (x.UserID === st.owner ? ' selected' : '') + '>' + esc(x.FullName) + (x.Active ? '' : ' (inactive)') + '</option>'; }).join(''));
         });
       }
       const listEl = root.querySelector('#at-list');
@@ -3611,7 +3624,7 @@ button.fig:hover { background: var(--surface); box-shadow: var(--shadow-2); tran
   SV.pages.reports = {
     title: 'Reports',
     async render(root, q) {
-      const admin = SV.isAdmin(), today = SV.today(), P = presets(today);
+      const admin = SV.seesAll(), today = SV.today(), P = presets(today);
       let cat, users = [], custs = [];
       try {
         const r = await Promise.all([
@@ -3620,7 +3633,7 @@ button.fig:hover { background: var(--surface); box-shadow: var(--shadow-2); tran
           admin ? SV.users() : []
         ]);
         cat = r[0]; custs = r[1].leads.map(function (l) { return { key: 'Lead|' + l.LeadID, label: l.Company + ' (Lead)' }; }).concat(r[1].accounts.map(function (a) { return { key: 'Account|' + a.AccountID, label: a.Company + ' (Account)' }; }));
-        users = r[2].filter(function (u) { return u.Role !== 'Admin'; });
+        users = r[2].filter(function (u) { return u.Role === 'Sales'; });
       } catch (e) {
         root.innerHTML = SV.empty({ icon: 'alert', title: 'Could not load reports', text: SV.errText(e), actionHtml: '<button class="btn btn-primary" data-act="retry">Try again</button>' });
         SV.bind(root, { retry: function () { SV.route(); } });
@@ -3811,10 +3824,10 @@ button.fig:hover { background: var(--surface); box-shadow: var(--shadow-2); tran
   SV.pages.dashboard = {
     title: 'Dashboard',
     async render(root) {
-      const admin = SV.isAdmin(), me = SV.state.user;
+      const admin = SV.seesAll(), me = SV.state.user;
       root.innerHTML = '<div class="page-head"><div><h1>' + esc(greeting() + ', ' + me.FullName.split(' ')[0]) + '</h1><p class="page-sub">' + esc(SV.fmtWeekday(SV.today())) + (admin ? ', team overview' : '') + '</p></div>' +
-        '<div class="head-actions"><button class="btn btn-ghost" data-go="plan">' + icon('calendar') + 'Plan visit</button>' +
-        '<button class="btn btn-primary" data-act="add-lead">' + icon('plus') + 'Add lead</button></div></div><div id="db-body">' + SV.skeleton(5) + '</div>';
+        '<div class="head-actions">' + (SV.isViewer() ? '' : '<button class="btn btn-ghost" data-go="plan">' + icon('calendar') + 'Plan visit</button>' +
+        '<button class="btn btn-primary" data-act="add-lead">' + icon('plus') + 'Add lead</button>') + '</div></div><div id="db-body">' + SV.skeleton(5) + '</div>';
       const body = root.querySelector('#db-body');
       const reload = function () { SV.cacheClear(); SV.route(); };
       const paint = function (raw) {
@@ -3834,7 +3847,7 @@ button.fig:hover { background: var(--surface); box-shadow: var(--shadow-2); tran
         html += '<div class="ledger">' + fig(c.todayTotal, 'Today', 'today') + fig(c.pending, 'Pending', 'today', c.pending ? 'warn' : '') + fig(c.upcoming, 'Upcoming', 'plan') +
           fig(c.completedMonth, 'Completed this month', 'history') + fig(c.leads, 'Leads', 'leads') + fig(c.accounts, 'Accounts', 'accounts') + '</div>';
 
-        if (admin && (d.unassigned.leads || d.unassigned.accounts)) {
+        if (admin && !SV.isViewer() && (d.unassigned.leads || d.unassigned.accounts)) {
           html += '<div class="callout">' + icon('alert') + '<span>' + (d.unassigned.leads ? d.unassigned.leads + ' lead' + (d.unassigned.leads > 1 ? 's' : '') : '') +
             (d.unassigned.leads && d.unassigned.accounts ? ' and ' : '') + (d.unassigned.accounts ? d.unassigned.accounts + ' account' + (d.unassigned.accounts > 1 ? 's' : '') : '') +
             ((d.unassigned.leads + d.unassigned.accounts) > 1 ? ' have' : ' has') + ' no salesperson. Visits cannot be planned until you assign an owner.</span><button class="btn btn-ghost btn-sm" data-go="' + (d.unassigned.leads ? 'leads' : 'accounts') + '">Assign now</button></div>';
@@ -3923,7 +3936,7 @@ button.fig:hover { background: var(--surface); box-shadow: var(--shadow-2); tran
       title: editing ? 'Edit ' + u.FullName : 'Add salesperson', size: 'sm',
       html: '<form id="uf" novalidate autocomplete="off">' +
         SV.field.input('FullName', 'Full name', { value: u.FullName, required: true, maxlength: 80 }) +
-        SV.field.select('Role', 'Role', [{ value: 'Sales', label: 'Salesperson' }, { value: 'Admin', label: 'Admin' }], { value: u.Role || 'Sales', disabled: self }) +
+        SV.field.select('Role', 'Role', [{ value: 'Sales', label: 'Salesperson' }, { value: 'Viewer', label: 'View only (CRM)' }, { value: 'Admin', label: 'Admin' }], { value: u.Role || 'Sales', disabled: self }) +
         '<div class="grid-2">' + SV.field.input('Mobile', 'Mobile', { value: u.Mobile, type: 'tel', maxlength: 20 }) + SV.field.input('Email', 'Email', { value: u.Email, type: 'email', maxlength: 120, hint: editing ? '' : 'The Google account they will sign in with. Leave this to link it from the Team page once they have signed in once.' }) + '</div>' +
         (editing ? '<label class="check"><input type="checkbox" name="Active" ' + (u.Active ? 'checked' : '') + (self ? ' disabled' : '') + '> Active (can sign in)</label>' + (self ? '<p class="field-hint">You cannot deactivate or demote your own account.</p>' : '') : '<p class="field-hint">Creates the person\'s record. Once they sign in with Google for the first time, link it to this record from the Pending sign-ins list below.</p>') +
         '</form>',
@@ -3977,7 +3990,7 @@ button.fig:hover { background: var(--surface); box-shadow: var(--shadow-2); tran
       title: 'Create user for ' + p.google_email, size: 'sm',
       html: '<form id="cf" novalidate>' +
         SV.field.input('FullName', 'Full name', { value: p.google_name || '', required: true, maxlength: 80 }) +
-        SV.field.select('Role', 'Role', [{ value: 'Sales', label: 'Salesperson' }, { value: 'Admin', label: 'Admin' }], { value: 'Sales' }) +
+        SV.field.select('Role', 'Role', [{ value: 'Sales', label: 'Salesperson' }, { value: 'Viewer', label: 'View only (CRM)' }, { value: 'Admin', label: 'Admin' }], { value: 'Sales' }) +
         SV.field.input('Mobile', 'Mobile', { type: 'tel', maxlength: 20 }) + '</form>',
       footer: '<button class="btn btn-ghost" data-close>Cancel</button><button class="btn btn-primary" id="cf-go">Create</button>'
     });
@@ -4033,7 +4046,7 @@ button.fig:hover { background: var(--surface); box-shadow: var(--shadow-2); tran
       root.querySelector('#tm-list').innerHTML = SV.table({
         cols: [
           { label: 'Name', mobileLabel: '', cls: 'col-main', render: function (u) { return '<span class="who"><span class="avatar">' + esc(SV.initials(u.FullName)) + '</span><span><strong>' + esc(u.FullName) + '</strong>' + (u.AuthLinked ? '<span class="sub">' + esc(u.Email || '') + '</span>' : '<span class="sub muted">Not linked to a Google sign-in yet' + (u.Email ? ' (' + esc(u.Email) + ')' : '') + '</span>') + '</span></span>'; } },
-          { label: 'Role', render: function (u) { return u.Role === 'Admin' ? '<span class="badge b-teal">Admin</span>' : 'Salesperson'; } },
+          { label: 'Role', render: function (u) { return u.Role === 'Admin' ? '<span class="badge b-teal">Admin</span>' : u.Role === 'Viewer' ? '<span class="badge b-mute">View only</span>' : 'Salesperson'; } },
           { label: 'Contact', render: function (u) { return esc(u.Mobile || '—'); } },
           { label: 'Leads', render: function (u) { return u.Leads; } },
           { label: 'Accounts', render: function (u) { return u.Accounts; } },
@@ -4045,8 +4058,8 @@ button.fig:hover { background: var(--surface); box-shadow: var(--shadow-2); tran
         })
       });
       SV.bind(root, {
-        add: function () { userForm(null, reload); },
-        edit: function (d) { userForm(users.find(function (u) { return u.UserID === d.id; }), reload); }
+        add: function () { if (SV.isViewer()) return; userForm(null, reload); },
+        edit: function (d) { if (SV.isViewer()) return; userForm(users.find(function (u) { return u.UserID === d.id; }), reload); }
       });
     }
   };
@@ -4057,7 +4070,7 @@ button.fig:hover { background: var(--surface); box-shadow: var(--shadow-2); tran
     async render(root) {
       const u = SV.state.user, S = SV.state.settings;
       root.innerHTML = '<div class="page-head"><div><h1>Profile</h1></div></div><div class="profile-grid">' +
-        '<section class="panel"><div class="who big"><span class="avatar lg">' + esc(SV.initials(u.FullName)) + '</span><div><strong>' + esc(u.FullName) + '</strong><span class="sub">' + (u.Role === 'Admin' ? 'Admin' : 'Salesperson') + '</span></div></div>' +
+        '<section class="panel"><div class="who big"><span class="avatar lg">' + esc(SV.initials(u.FullName)) + '</span><div><strong>' + esc(u.FullName) + '</strong><span class="sub">' + SV.roleLabel(u.Role) + '</span></div></div>' +
         '<form id="pf" novalidate>' + SV.field.input('FullName', 'Full name', { value: u.FullName, required: true, maxlength: 80 }) +
         '<div class="grid-2">' + SV.field.input('Mobile', 'Mobile', { value: u.Mobile, type: 'tel', maxlength: 20 }) + SV.field.input('Email', 'Email', { value: u.Email, type: 'email', maxlength: 120, disabled: true, hint: 'The Google account you sign in with. Ask an admin to change this.' }) + '</div>' +
         '<div class="form-actions"><button class="btn btn-primary" type="submit" id="pf-go">Save profile</button></div></form></section>' +
@@ -4103,6 +4116,10 @@ document.querySelectorAll("[data-brand]").forEach(function (e) { e.setAttribute(
   SV.state = { user: null, settings: null };
   SV.pages = SV.pages || {};
   SV.isAdmin = function () { return !!(SV.state.user && SV.state.user.Role === 'Admin'); };
+  /* Viewer = view-only login (CRM executives): sees everything an admin sees, changes nothing. The database enforces this too. */
+  SV.isViewer = function () { return !!(SV.state.user && SV.state.user.Role === 'Viewer'); };
+  SV.seesAll = function () { return !!(SV.state.user && (SV.state.user.Role === 'Admin' || SV.state.user.Role === 'Viewer')); };
+  SV.roleLabel = function (r) { return r === 'Admin' ? 'Admin' : r === 'Viewer' ? 'View only' : 'Salesperson'; };
 
   const NAV = [
     { id: 'dashboard', label: 'Dashboard', short: 'Home', icon: 'dashboard' },
@@ -4122,15 +4139,16 @@ document.querySelectorAll("[data-brand]").forEach(function (e) { e.setAttribute(
   const BRAND = window.SV_BRAND || { full: '', mark: '' };
 
   /* ---------------- navigation chrome ---------------- */
-  const navItems = function () { return NAV.filter(function (n) { return !n.admin || SV.isAdmin(); }); };
+  const navItems = function () { return NAV.filter(function (n) { return !n.admin || SV.seesAll(); }); };
   SV.renderChrome = function () {
     const u = SV.state.user, S = SV.state.settings;
+    document.body.classList.toggle('is-viewer', SV.isViewer());
     $('sidebar').innerHTML =
       '<div class="side-brand"><span class="brand-plate"><img src="' + esc(BRAND.full) + '" alt="' + esc(S.CompanyName) + '"></span><small>Sales Visit Manager</small></div>' +
       '<nav aria-label="Main"><ul>' + navItems().map(function (n) {
         return '<li><a href="#/' + n.id + '" data-nav="' + n.id + '">' + icon(n.icon) + '<span>' + esc(n.label) + '</span></a></li>';
       }).join('') + '</ul></nav>' +
-      '<div class="side-user"><span class="avatar">' + esc(SV.initials(u.FullName)) + '</span><div><strong>' + esc(u.FullName) + '</strong><small>' + (u.Role === 'Admin' ? 'Admin' : 'Salesperson') + '</small></div>' +
+      '<div class="side-user"><span class="avatar">' + esc(SV.initials(u.FullName)) + '</span><div><strong>' + esc(u.FullName) + '</strong><small>' + SV.roleLabel(u.Role) + '</small></div>' +
       '<button class="icon-btn on-dark" data-act="logout" aria-label="Sign out">' + icon('logout') + '</button></div>';
     $('topbar').innerHTML = '<span class="brand-tile"><img src="' + esc(BRAND.mark) + '" alt=""></span><strong id="tb-title">' + esc(S.CompanyName) + '</strong>' +
       '<button class="avatar-btn" data-act="more" aria-label="Menu and profile"><span class="avatar">' + esc(SV.initials(u.FullName)) + '</span></button>';
@@ -4173,7 +4191,7 @@ document.querySelectorAll("[data-brand]").forEach(function (e) { e.setAttribute(
     let name = m ? m[1] : 'dashboard';
     const q = {}; new URLSearchParams(m && m[2] || '').forEach(function (v, k) { q[k] = v; });
     let page = SV.pages[name];
-    if (!page || (page.admin && !SV.isAdmin())) {
+    if (!page || (page.admin && !SV.seesAll())) {
       name = 'dashboard'; page = SV.pages.dashboard;
       history.replaceState(null, '', '#/dashboard');
     }
@@ -4183,6 +4201,7 @@ document.querySelectorAll("[data-brand]").forEach(function (e) { e.setAttribute(
     root.className = 'page';
     $('view').replaceChildren(root);
     setActive(name);
+    document.body.dataset.page = name;
     const S = SV.state.settings;
     document.title = page.title + ' | ' + S.CompanyName;
     const tb = $('tb-title'); if (tb) tb.textContent = page.title;
@@ -4251,7 +4270,7 @@ document.querySelectorAll("[data-brand]").forEach(function (e) { e.setAttribute(
     SV.renderChrome();
     if (!/^#\/[a-z]/.test(location.hash)) history.replaceState(null, '', '#/dashboard');
     const warm = function () {      // warm the lists the other screens need, so switching pages opens from memory
-      SV.prefetch(SV.isAdmin() ? ['leadList', 'accountList', 'users'] : ['leadList', 'accountList', 'todayVisits']);
+      SV.prefetch(SV.seesAll() ? ['leadList', 'accountList', 'users'] : ['leadList', 'accountList', 'todayVisits']);
     };
     SV.route(); warm();            // there is no password to change anymore, so no gate before this
   }
