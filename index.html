@@ -730,6 +730,162 @@ body.is-viewer [data-act="checkout"], body.is-viewer [data-act="punch-in"], body
 body.is-viewer [data-act="link"], body.is-viewer [data-act="reject"], body.is-viewer [data-go="plan"],
 body.is-viewer .bulkbar, body.is-viewer .col-sel, body.is-viewer .plan-form { display: none !important; }
 body.is-viewer .plan-grid { grid-template-columns: 1fr; }
+
+/* =====================================================================
+   v3 (Dec 2026): frozen headers on every screen, motion, layout polish.
+   Overrides the rules above; delete this block to go back to v2.
+   ===================================================================== */
+:root { --top-h: 0px; --tool-h: 0px; --ease: cubic-bezier(.2,.7,.2,1); --r-m: 8px; --r-l: 12px; }
+
+/* --- layout: content sits next to the sidebar and uses the width --- */
+@media (min-width: 960px) { .page { max-width: 1400px; margin: 0; } }
+.panel, .fig, .empty, .skeleton, .table-wrap, .stop-card, .banner { border-radius: var(--r-l); }
+.btn, .input, .search input { border-radius: var(--r-m); }
+.btn-sm { border-radius: 7px; }
+
+/* --- frozen page header + filter bar (desktop and tablet) --- */
+@media (min-width: 960px) {
+  .page-head, body.is-scrolled .page-head { background: var(--paper); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .page-head:has(+ .toolbar) { margin-bottom: 0; }
+  .page-head + .toolbar {
+    position: sticky; top: calc(var(--head-h) - 1px); z-index: 29;
+    margin: 0 -32px 14px; padding: 4px 32px 12px; background: var(--paper);
+    transition: box-shadow .2s;
+  }
+  body.is-scrolled .page-head:has(+ .toolbar) { box-shadow: none; }
+  body.is-scrolled .page-head + .toolbar { box-shadow: 0 1px 0 var(--line), 0 10px 18px -14px rgba(16,24,32,.35); }
+  .table thead th { top: calc(var(--head-h) + var(--tool-h) - 1px); }
+  .bulkbar { top: calc(var(--head-h) + var(--tool-h) + 8px); }
+  .plan-form, .today-map { top: calc(var(--head-h) + var(--tool-h) + 12px); }
+}
+
+/* --- frozen page header + filter bar (phones and small tablets) --- */
+@media (max-width: 959px) {
+  .page-head {
+    position: sticky; top: var(--top-h); z-index: 30;
+    margin: -18px -16px 12px; padding: 12px 16px 10px; background: var(--paper);
+    flex-wrap: nowrap; align-items: center; gap: 10px;
+    transition: padding .2s var(--ease), box-shadow .2s;
+  }
+  .page-head:has(+ .toolbar) { margin-bottom: 0; }
+  .page-head > div:first-child { min-width: 0; flex: 1 1 auto; }
+  .page-head h1 { font-size: 21px; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; transition: font-size .2s var(--ease); }
+  .page-sub { font-size: 13px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-height: 20px; transition: max-height .2s var(--ease), opacity .2s, margin .2s; }
+  .head-actions, .head-actions:empty { width: auto; flex: none; flex-wrap: nowrap; gap: 6px; }
+  .head-actions .btn { flex: none; height: 40px; }
+  .head-actions .btn-ghost { width: 40px; padding: 0; font-size: 0; gap: 0; }
+  .head-actions .btn-ghost .ic { width: 19px; height: 19px; }
+  .head-actions .btn-ghost .spin { margin: 0; }
+  .head-actions .btn-primary, .head-actions .btn-signal { padding: 0 12px; font-size: 14px; }
+  .page-head + .toolbar {
+    position: sticky; top: calc(var(--top-h) + var(--head-h) - 1px); z-index: 29;
+    margin: 0 -16px 12px; padding: 2px 16px 10px; background: var(--paper);
+  }
+  body.is-scrolled .page-head:not(:has(+ .toolbar)), body.is-scrolled .page-head + .toolbar { box-shadow: 0 1px 0 var(--line), 0 8px 14px -12px rgba(16,24,32,.35); }
+  body.head-compact .page-head { padding-top: 7px; padding-bottom: 7px; }
+  body.head-compact .page-head h1 { font-size: 18px; -webkit-line-clamp: 1; }
+  body.head-compact .page-sub { max-height: 0; opacity: 0; margin-top: 0; }
+  .bulkbar { top: calc(var(--top-h) + var(--head-h) + var(--tool-h) + 8px); }
+  #bottomnav { padding-bottom: env(safe-area-inset-bottom); }
+}
+
+/* --- phone filters: search + one "Filters" button; the rest opens below it --- */
+.tb-filter-btn { display: none; }
+@media (max-width: 760px) {
+  .toolbar.tb-collapse .search { order: -2; flex: 1 1 0; min-width: 0; }
+  .toolbar.tb-collapse .tb-filter-btn { display: inline-flex; flex: none; height: 46px; order: -1; }
+  .toolbar.tb-collapse.tb-open::before { content: ''; order: 0; flex: 1 0 100%; height: 0; margin-bottom: -8px; }
+  .toolbar.tb-collapse:not(:has(.search)) .tb-filter-btn { flex: 1 1 100%; }
+  .toolbar.tb-collapse:not(.tb-open) > :not(.search):not(.tb-filter-btn) { display: none; }
+  .toolbar.tb-collapse.tb-open > :not(.search):not(.tb-filter-btn) { order: 1; animation: itemIn .2s var(--ease) backwards; }
+  .tb-filter-btn.on { border-color: var(--brand); color: var(--brand-d); background: var(--brand-t); }
+  .tb-count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--brand); color: #fff; font-size: 12px; font-weight: 600; }
+  .tb-count:empty { display: none; }
+}
+
+/* --- motion: fast and subtle --- */
+@keyframes pageIn { from { opacity: 0; transform: translateY(8px); } }
+@keyframes itemIn { from { opacity: 0; transform: translateY(6px); } }
+@keyframes fadeIn { from { opacity: 0; } }
+@keyframes modalIn { from { opacity: 0; transform: translateY(6px) scale(.97); } }
+@keyframes toastDown { from { opacity: 0; transform: translateY(-10px) scale(.98); } }
+@keyframes toastUp { from { opacity: 0; transform: translateY(10px) scale(.98); } }
+.page-enter { animation: pageIn .22s var(--ease) backwards; }
+.page-enter .table tbody tr:nth-child(-n+12), .page-enter .rail > .stop:nth-child(-n+12),
+.page-enter .ledger > .fig, .page-enter .mlist > li:nth-child(-n+12), .page-enter .daybar { animation: itemIn .28s var(--ease) backwards; }
+.page-enter :is(tbody tr, .rail > .stop, .ledger > .fig, .mlist > li):nth-child(2) { animation-delay: .03s; }
+.page-enter :is(tbody tr, .rail > .stop, .ledger > .fig, .mlist > li):nth-child(3) { animation-delay: .06s; }
+.page-enter :is(tbody tr, .rail > .stop, .ledger > .fig, .mlist > li):nth-child(4) { animation-delay: .09s; }
+.page-enter :is(tbody tr, .rail > .stop, .ledger > .fig, .mlist > li):nth-child(5) { animation-delay: .12s; }
+.page-enter :is(tbody tr, .rail > .stop, .ledger > .fig, .mlist > li):nth-child(6) { animation-delay: .15s; }
+.page-enter :is(tbody tr, .rail > .stop, .ledger > .fig, .mlist > li):nth-child(7) { animation-delay: .18s; }
+.page-enter :is(tbody tr, .rail > .stop, .ledger > .fig, .mlist > li):nth-child(8) { animation-delay: .21s; }
+.page-enter :is(tbody tr, .rail > .stop, .ledger > .fig, .mlist > li):nth-child(9) { animation-delay: .24s; }
+.page-enter :is(tbody tr, .rail > .stop, .ledger > .fig, .mlist > li):nth-child(10) { animation-delay: .27s; }
+.page-enter :is(tbody tr, .rail > .stop, .ledger > .fig, .mlist > li):nth-child(11) { animation-delay: .30s; }
+.page-enter :is(tbody tr, .rail > .stop, .ledger > .fig, .mlist > li):nth-child(12) { animation-delay: .33s; }
+.modal-backdrop { animation: fadeIn .18s ease-out; }
+@media (min-width: 761px) { .modal { animation: modalIn .2s var(--ease); } }
+.btn { transition: background-color .15s, border-color .15s, color .15s, box-shadow .15s, transform .12s var(--ease); }
+.btn:active:not(:disabled) { transform: scale(.98); }
+@media (hover: hover) {
+  .btn-primary:hover:not(:disabled), .btn-signal:hover:not(:disabled), .btn-ghost:hover:not(:disabled) { transform: translateY(-1px); }
+  .btn:active:not(:disabled) { transform: translateY(0) scale(.98); }
+}
+.btn.is-loading { transform: none; }
+.toast { animation: toastDown .22s var(--ease); }
+@media (min-width: 960px) {
+  #toasts { top: auto; bottom: 24px; right: 24px; }
+  .toast { animation: toastUp .22s var(--ease); }
+}
+.skeleton .sk-row i { animation-duration: 1.2s; }
+
+/* moving highlight in the sidebar and the bottom bar */
+#sidebar nav { overflow-x: hidden; }
+#sidebar nav.has-ind { position: relative; }
+#sidebar nav.has-ind a { position: relative; z-index: 1; }
+#sidebar nav.has-ind a.on { background: transparent; box-shadow: none; }
+.nav-ind { position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; border-radius: 10px; background: rgba(70,179,198,.16); box-shadow: inset 3px 0 0 #5cc6d8; transition: transform .28s var(--ease), height .28s var(--ease), width .28s var(--ease); }
+#bottomnav ul.has-ind { position: relative; }
+#bottomnav ul.has-ind .on::before { display: none; }
+.bn-ind { position: absolute; top: 0; left: 0; height: 3px; border-radius: 0 0 3px 3px; background: var(--brand); pointer-events: none; transition: transform .28s var(--ease), width .28s var(--ease); }
+.no-anim, .no-anim * { transition: none !important; }
+
+/* --- tables (desktop and tablet) --- */
+@media (min-width: 761px) {
+  .table td.col-main { max-width: 340px; }
+  .table td.col-main > .link { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+  .table td.col-main > .sub, .table td.col-main .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .table td.col-act { text-align: right; white-space: nowrap; }
+  .table td.col-act .btn + .btn, .table td.col-act .btn + a.btn, .table td.col-act a.btn + .btn { margin-left: 6px; }
+}
+
+/* --- visit cards: icon buttons stay square and grouped at the right --- */
+.stop-tools { display: inline-flex; gap: 8px; margin-left: auto; }
+.stop-tools .btn-icon, .stop-actions .stop-tools .btn-sm { flex: none; width: 36px; padding: 0; }
+@media (max-width: 760px) {
+  .stop-tools .btn-icon, .stop-actions .stop-tools .btn-sm { width: 40px; height: 40px; }
+  .stop-actions a.btn-sm { flex: 1 1 auto; height: 40px; }
+  .stop-actions .btn-act { height: 46px; }
+}
+
+/* --- small things --- */
+.callout { flex-wrap: wrap; }
+.callout > span { flex: 1 1 220px; min-width: 0; }
+.badge { height: 22px; line-height: 1; }
+.map-box { position: relative; }
+.map-box:empty::before {
+  content: 'Loading map…'; position: absolute; inset: 0; display: grid; place-items: center;
+  font-size: 13.5px; color: var(--ink-3);
+  background: linear-gradient(90deg, #e6ebea 25%, #eef2f1 50%, #e6ebea 75%); background-size: 200% 100%; animation: shimmer 1.4s linear infinite;
+}
+.map-toggle { display: none; }
+@media (max-width: 1100px) {
+  .map-toggle { display: flex; margin-bottom: 12px; }
+  .today-map:not(.is-open) .map-box, .today-map:not(.is-open) .map-legend { display: none; }
+  .today-map.is-open .map-box { animation: itemIn .2s var(--ease); }
+}
+@media (max-width: 760px) { .page { overflow-x: clip; } }
 </style>
 </head>
 <body>
@@ -1242,7 +1398,7 @@ body.is-viewer .plan-grid { grid-template-columns: 1fr; }
     const b = VISIT_BADGE[v.Status] || ['b-mute', v.Status];
     return '<span class="badge ' + b[0] + '">' + esc(b[1]) + '</span>';
   };
-  const LEAD_BADGE = { 'New': 'b-planned', 'Contacted': 'b-teal', 'Qualified': 'b-teal', 'Quotation Sent': 'b-active', 'Negotiation': 'b-active', 'Won': 'b-done', 'Lost': 'b-mute', 'Active': 'b-done', 'Inactive': 'b-mute' };
+  const LEAD_BADGE = { 'New': 'b-planned', 'Contacted': 'b-teal', 'Qualified': 'b-done', 'Quotation Sent': 'b-active', 'Negotiation': 'b-active', 'Won': 'b-done', 'Lost': 'b-mute', 'Active': 'b-done', 'Inactive': 'b-mute' };
   SV.statusBadge = function (s) { return '<span class="badge ' + (LEAD_BADGE[s] || 'b-mute') + '">' + esc(s || '—') + '</span>'; };
   SV.flagColor = function (flag) { return flag === 'FAR' ? 'flag' : (flag === 'OK' || flag === 'LOCATION_CAPTURED') ? 'done' : 'mute'; };
   SV.flagChip = function (flag, dist) {
@@ -1272,6 +1428,37 @@ body.is-viewer .plan-grid { grid-template-columns: 1fr; }
 
   /* ---------- modal ---------- */
   let modalCount = 0, modalSeq = 0;
+  const openModals = [];
+  /* Phone back button: each open dialog owns one history entry, so "back" closes the dialog
+   * instead of leaving the page. When a dialog closes by its own buttons, that entry is removed again. */
+  let suppressPop = 0, suppressTimer = 0;
+  const backWaiters = [];
+  const flushWaiters = function () { backWaiters.splice(0).forEach(function (f) { try { f(); } catch (e) { /* ignore */ } }); };
+  const dropHistoryEntry = function () {
+    suppressPop++;
+    try { history.back(); } catch (e) { suppressPop = 0; }
+    clearTimeout(suppressTimer);
+    suppressTimer = setTimeout(function () { if (suppressPop) { suppressPop = 0; flushWaiters(); } }, 1000);
+  };
+  /** Runs fn once a pending "remove dialog history entry" step has finished (so navigation cannot be undone by it). */
+  SV.afterHistory = function (fn) { if (suppressPop) backWaiters.push(fn); else fn(); };
+  window.addEventListener('popstate', function () {
+    if (suppressPop) { suppressPop--; if (!suppressPop) { clearTimeout(suppressTimer); flushWaiters(); } return; }
+    const top = openModals[openModals.length - 1];
+    if (!top) return;
+    if (top.dismissible) { top._viaHistory = true; top.close(); }
+    else { try { history.pushState(Object.assign({}, history.state || {}, { svModal: top.id }), '', location.href); } catch (e) { /* ignore */ } }
+  });
+  /** Closes every open dialog without touching history (used when the page itself changes). */
+  SV.closeAllModals = function () {
+    openModals.slice().reverse().forEach(function (c) { c._viaHistory = true; c.close(); });
+    SV.modalSanity();
+  };
+  /** Never leave the page unable to scroll: if no dialog is on screen, clear the scroll lock. */
+  SV.modalSanity = function () {
+    if (!document.querySelector('#modal-root .modal-wrap')) { modalCount = 0; openModals.length = 0; document.body.classList.remove('modal-open'); }
+  };
+  window.addEventListener('hashchange', function () { if (openModals.length) SV.closeAllModals(); else SV.modalSanity(); });
   SV.modal = function (opts) {
     const id = ++modalSeq;
     const root = document.getElementById('modal-root');
@@ -1289,15 +1476,20 @@ body.is-viewer .plan-grid { grid-template-columns: 1fr; }
       '</section>';
     root.appendChild(wrap);
     modalCount++; document.body.classList.add('modal-open');
+    let ownsEntry = false;
+    try { history.pushState(Object.assign({}, history.state || {}, { svModal: id }), '', location.href); ownsEntry = true; } catch (e) { /* ignore */ }
     const ctl = {
+      id: id, dismissible: dismissible,
       root: wrap, body: wrap.querySelector('.modal-body'), foot: wrap.querySelector('.modal-foot'),
       q: function (s) { return wrap.querySelector(s); },
       close: function (result) {
         if (ctl.closed) return;
         ctl.closed = true;
+        const at = openModals.indexOf(ctl); if (at !== -1) openModals.splice(at, 1);
         document.removeEventListener('keydown', onKey, true);
         wrap.remove();
-        modalCount--; if (modalCount <= 0) { modalCount = 0; document.body.classList.remove('modal-open'); }
+        modalCount--; if (modalCount <= 0 || !openModals.length) { modalCount = 0; document.body.classList.remove('modal-open'); }
+        if (ownsEntry && !ctl._viaHistory && history.state && history.state.svModal === id) dropHistoryEntry();
         if (prevFocus && prevFocus.focus && document.body.contains(prevFocus)) { try { prevFocus.focus(); } catch (e) { /* ignore */ } }
         if (opts.onClose) opts.onClose(result);
       }
@@ -1313,6 +1505,7 @@ body.is-viewer .plan-grid { grid-template-columns: 1fr; }
       }
     }
     document.addEventListener('keydown', onKey, true);
+    openModals.push(ctl);
     wrap.addEventListener('click', function (e) {
       if (e.target.closest('[data-close]') || (dismissible && e.target.classList.contains('modal-backdrop'))) ctl.close();
     });
@@ -1520,7 +1713,9 @@ body.is-viewer .plan-grid { grid-template-columns: 1fr; }
      *  Returns {map, markers} or null when maps are unavailable. */
     show: async function (el, spec) {
       spec = spec || {};
-      try { await maps.load(); } catch (e) { maps.fallback(el, spec, e.message); return null; }
+      try {
+        await Promise.race([maps.load(), new Promise(function (res, rej) { setTimeout(function () { rej(new Error('LOAD')); }, 15000); })]);
+      } catch (e) { maps.fallback(el, spec, e.message); return null; }
       if (maps.failed) { maps.fallback(el, spec, 'FAILED'); return null; }
       el.innerHTML = '';
       const c0 = window.APP_CONFIG.DEFAULT_MAP_CENTER;
@@ -1669,8 +1864,8 @@ body.is-viewer .plan-grid { grid-template-columns: 1fr; }
       if (c.Lat != null) acts += '<a class="btn btn-ghost btn-sm" href="' + esc(SV.maps.navUrl(c.Lat, c.Lng)) + '" target="_blank" rel="noopener">' + icon('navigate') + 'Navigate</a>';
       if (c.Mobile) acts += '<a class="btn btn-ghost btn-sm" href="tel:' + esc(telOf(c.Mobile)) + '">' + icon('phone') + 'Call</a>';
       if (v.Status === 'Planned' && (isMine(v) || SV.isAdmin())) {
-        acts += '<button class="btn btn-ghost btn-sm btn-icon" data-act="edit-visit" data-id="' + esc(v.VisitID) + '" aria-label="Reschedule visit" title="Reschedule">' + icon('edit') + '</button>' +
-          '<button class="btn btn-ghost btn-sm btn-icon" data-act="cancel-visit" data-id="' + esc(v.VisitID) + '" aria-label="Cancel visit" title="Cancel visit">' + icon('x') + '</button>';
+        acts += '<span class="stop-tools"><button class="btn btn-ghost btn-sm btn-icon" data-act="edit-visit" data-id="' + esc(v.VisitID) + '" aria-label="Reschedule visit" title="Reschedule">' + icon('edit') + '</button>' +
+          '<button class="btn btn-ghost btn-sm btn-icon" data-act="cancel-visit" data-id="' + esc(v.VisitID) + '" aria-label="Cancel visit" title="Cancel visit">' + icon('x') + '</button></span>';
       }
       const addr = [c.Address, c.City].filter(Boolean).join(', ');
       return '<li class="stop is-' + clsOf(v) + '" data-visit="' + esc(v.VisitID) + '">' +
@@ -2953,13 +3148,14 @@ body.is-viewer .plan-grid { grid-template-columns: 1fr; }
         '<button class="btn btn-ghost" data-act="refresh">' + icon('refresh') + 'Refresh</button></div></div>' +
         (admin ? '<div class="toolbar"><select class="input" id="td-owner" aria-label="Salesperson"><option value="">All salespeople</option></select></div>' : '') +
         '<div id="td-body">' + SV.skeleton(4) + '</div>';
-      const st = { me: null, owner: '', data: null };
+      const st = { me: null, owner: '', data: null, overLimit: 20, mapOpen: false, mk: [], mapPainted: false };
+      const phone = function () { return window.matchMedia('(max-width: 1100px)').matches; };   // the map sits above the list up to this width
       if (admin) {
         SV.users().then(function (list) {          // fills in when the team list arrives; the visits do not wait for it
           const sel = root.querySelector('#td-owner'); if (!sel || !root.isConnected) return;
           sel.insertAdjacentHTML('beforeend', list.filter(function (x) { return x.Active; }).map(function (x) { return '<option value="' + esc(x.UserID) + '"' + (x.UserID === st.owner ? ' selected' : '') + '>' + esc(x.FullName) + '</option>'; }).join(''));
         });
-        root.querySelector('#td-owner').addEventListener('change', function (e) { st.owner = e.target.value; load(); });
+        root.querySelector('#td-owner').addEventListener('change', function (e) { st.owner = e.target.value; st.overLimit = 20; load(); });
       }
       const body = root.querySelector('#td-body');
 
@@ -2972,16 +3168,30 @@ body.is-viewer .plan-grid { grid-template-columns: 1fr; }
           body.innerHTML = SV.empty({ icon: 'pin', title: 'No visits planned for today', text: 'Plan a visit and it will show up here with a check-in button.', actionHtml: '<button class="btn btn-primary" data-act="plan">' + icon('calendar') + 'Plan a visit</button>' });
           return;
         }
-        body.innerHTML = '<div class="today-grid"><div class="today-list">' +
-          SV.visits.dayBar(d.today) +
-          (d.overdue.length ? '<h3 class="day-h warn">Earlier visits still open<small>' + d.overdue.length + '</small></h3>' + SV.visits.rail(d.overdue, { showDate: true, showOwner: admin, me: st.me }) : '') +
-          (d.today.length ? '<h3 class="day-h">Today<small>' + esc(SV.fmtDate(d.date)) + '</small></h3>' + SV.visits.rail(d.today, { showOwner: admin, me: st.me }) : '') +
-          '</div><aside class="today-map"><div id="td-map" class="map-box map-box-lg"></div><p class="map-legend"><span><i style="background:' + SV.maps.COLORS.planned + '"></i>Planned</span><span><i style="background:' + SV.maps.COLORS.active + '"></i>On site</span><span><i style="background:' + SV.maps.COLORS.done + '"></i>Done</span><span><i style="background:' + SV.maps.COLORS.flag + '"></i>Overdue</span></p></aside></div>';
+        body.innerHTML = '<div class="today-grid"><div class="today-list">' + listHtml() +
+          '</div><aside class="today-map' + (st.mapOpen ? ' is-open' : '') + '">' +
+          '<button type="button" class="btn btn-ghost btn-block map-toggle" data-act="td-map" aria-expanded="' + st.mapOpen + '">' + icon('pin') + '<span>' + (st.mapOpen ? 'Hide map' : 'Show map') + '</span></button>' +
+          '<div id="td-map" class="map-box map-box-lg"></div><p class="map-legend"><span><i style="background:' + SV.maps.COLORS.planned + '"></i>Planned</span><span><i style="background:' + SV.maps.COLORS.active + '"></i>On site</span><span><i style="background:' + SV.maps.COLORS.done + '"></i>Done</span><span><i style="background:' + SV.maps.COLORS.flag + '"></i>Overdue</span></p></aside></div>';
         const mk = visitMarkers(d.overdue.concat(d.today), 30);
         if (st.me) mk.push({ lat: st.me.lat, lng: st.me.lng, title: 'You', color: SV.maps.COLORS.me, label: 'Y', info: '<div class="iw"><strong>You are here</strong></div>' });
-        if (mk.length) SV.maps.show(body.querySelector('#td-map'), { markers: mk });
-        else body.querySelector('#td-map').innerHTML = '<div class="map-fallback"><p class="muted">No customer locations to show</p></div>';
+        st.mk = mk; st.mapPainted = false;
+        if (!phone() || st.mapOpen) paintMap();      // on phones the map loads only when someone opens it
         SV.visits.tick(body);
+      };
+      const paintMap = function () {
+        const el = body.querySelector('#td-map'); if (!el || st.mapPainted) return;
+        st.mapPainted = true;
+        if (st.mk.length) SV.maps.show(el, { markers: st.mk });
+        else el.innerHTML = '<div class="map-fallback"><p class="muted">No customer locations to show</p></div>';
+      };
+      // Today's stops come first for admins; old open visits show 20 at a time instead of all at once.
+      const listHtml = function () {
+        const d = st.data, over = d.overdue.slice(0, st.overLimit), hidden = d.overdue.length - over.length;
+        const overHtml = d.overdue.length ? '<h3 class="day-h warn">Earlier visits still open<small>' + d.overdue.length + '</small></h3>' +
+          SV.visits.rail(over, { showDate: true, showOwner: admin, me: st.me }) +
+          (hidden > 0 ? '<div class="more"><button class="btn btn-ghost" data-act="more-overdue">Show ' + Math.min(20, hidden) + ' more (' + hidden + ' hidden)</button></div>' : '') : '';
+        const todayHtml = d.today.length ? '<h3 class="day-h">Today<small>' + esc(SV.fmtDate(d.date)) + '</small></h3>' + SV.visits.rail(d.today, { showOwner: admin, me: st.me }) : '';
+        return SV.visits.dayBar(d.today) + (admin ? todayHtml + overHtml : overHtml + todayHtml);
       };
       let seq = 0;
       const load = async function (force) {
@@ -3002,6 +3212,17 @@ body.is-viewer .plan-grid { grid-template-columns: 1fr; }
       SV.bind(root, Object.assign(SV.visits.handlers(function () { SV.cacheClear(); load(); }), {
         refresh: function () { load(true); },
         plan: function () { SV.go('plan'); },
+        'more-overdue': function () {
+          st.overLimit += 20;
+          const l = body.querySelector('.today-list'); if (l && st.data) l.innerHTML = listHtml();
+        },
+        'td-map': function (d, btn) {
+          st.mapOpen = !st.mapOpen;
+          const aside = body.querySelector('.today-map'); if (aside) aside.classList.toggle('is-open', st.mapOpen);
+          btn.setAttribute('aria-expanded', String(st.mapOpen));
+          const lab = btn.querySelector('span'); if (lab) lab.textContent = st.mapOpen ? 'Hide map' : 'Show map';
+          if (st.mapOpen) paintMap();
+        },
         locate: async function (d, btn) {
           SV.busy(btn, true, 'Locating');
           try { st.me = await SV.geo.current(); if (st.data) draw(); SV.ok('Distances now show how far each stop is from you.'); } catch (e) { SV.fail(e); }
@@ -4182,7 +4403,7 @@ document.querySelectorAll("[data-brand]").forEach(function (e) { e.setAttribute(
   SV.go = function (name, query) {
     const qs = query ? '?' + new URLSearchParams(query).toString() : '';
     const h = '#/' + name + qs;
-    if (location.hash === h) SV.route(); else location.hash = h;
+    SV.afterHistory(function () { if (location.hash === h) SV.route(); else location.hash = h; });
   };
   let lastName = null, routeSeq = 0;
   SV.route = async function () {
@@ -4196,9 +4417,14 @@ document.querySelectorAll("[data-brand]").forEach(function (e) { e.setAttribute(
       history.replaceState(null, '', '#/dashboard');
     }
     SV.runLeaveHooks();
+    SV.modalSanity();
     const my = ++routeSeq;
     const root = document.createElement('div');
     root.className = 'page';
+    if (name !== lastName) {                                  // a new page fades in; reloading the same page does not
+      root.classList.add('page-enter');
+      setTimeout(function () { root.classList.remove('page-enter'); }, 1600);
+    }
     $('view').replaceChildren(root);
     setActive(name);
     document.body.dataset.page = name;
@@ -4253,6 +4479,7 @@ document.querySelectorAll("[data-brand]").forEach(function (e) { e.setAttribute(
     try { await SV.sb().auth.signOut(); } catch (e) { /* already signed out, or offline -- either way, show the login screen */ }
     SV.cacheClear(); SV.runLeaveHooks();
     SV.state.user = null; lastName = null;
+    if (SV.closeAllModals) SV.closeAllModals();
     document.querySelectorAll('.modal-wrap').forEach(function (w) { w.remove(); });
     document.body.classList.remove('modal-open');
     history.replaceState(null, '', location.pathname);
@@ -4358,34 +4585,177 @@ document.querySelectorAll("[data-brand]").forEach(function (e) { e.setAttribute(
 })();
 </script>
 <script>
-/* ---- js/sticky.js ---- */
-/* Keeps the page header pinned while scrolling: measures its height into --head-h (so table column
- * headings stick right below it) and marks the body once the page has scrolled (for the shadow). */
+/* ---- js/ux.js ---- */
+/* Frozen headers and small touches that make the app feel finished:
+ *  - measures the top bar, page header and filter bar into --top-h / --head-h / --tool-h so every frozen
+ *    layer sits exactly under the one above it (nothing overlaps, nothing peeks through);
+ *  - phones: the header gets smaller while scrolling down and returns when scrolling up, and filter rows
+ *    collapse behind one "Filters" button (the controls stay where they are, so page code keeps working);
+ *  - a highlight that slides between items in the sidebar and the bottom bar;
+ *  - KPI numbers count up when a page opens; long names in tables get a tooltip. */
 (function () {
   'use strict';
-  const root = document.documentElement;
-  let watched = null, frame = 0;
+  const doc = document.documentElement;
+  const mqPhone = window.matchMedia('(max-width: 959px)');
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const FILTER_SVG = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>';
+  let frame = 0;
+  const watched = new Set();
   const ro = window.ResizeObserver ? new ResizeObserver(function () { schedule(); }) : null;
+
+  function schedule() { if (!frame) frame = requestAnimationFrame(measure); }
+  function watch(el) { if (ro && el && !watched.has(el)) { watched.add(el); try { ro.observe(el, { box: 'border-box' }); } catch (e) { ro.observe(el); } } }
+  function stickyHeight(el) { return el && getComputedStyle(el).position === 'sticky' ? el.getBoundingClientRect().height : 0; }
+
   function measure() {
     frame = 0;
+    watched.forEach(function (el) { if (!el.isConnected) { if (ro) ro.unobserve(el); watched.delete(el); } });
     const view = document.getElementById('view');
-    const head = view && view.querySelector('.page-head');
-    if (head !== watched) {
-      if (ro && watched) ro.unobserve(watched);
-      watched = head;
-      if (ro && head) ro.observe(head);
-    }
-    const sticky = head && getComputedStyle(head).position === 'sticky';
-    root.style.setProperty('--head-h', (sticky ? head.getBoundingClientRect().height : 0) + 'px');
+    const top = document.getElementById('topbar');
+    const head = view && view.querySelector('.page > .page-head');
+    const next = head && head.nextElementSibling;
+    const tool = next && next.classList.contains('toolbar') ? next : null;
+    watch(top); watch(head); watch(tool);
+    const topH = top && getComputedStyle(top).display !== 'none' ? stickyHeight(top) : 0;
+    doc.style.setProperty('--top-h', topH + 'px');
+    doc.style.setProperty('--head-h', stickyHeight(head) + 'px');
+    doc.style.setProperty('--tool-h', stickyHeight(tool) + 'px');
+    if (view) { enhance(view); countUp(view); }
+    placeIndicators();
   }
-  function schedule() { if (!frame) frame = requestAnimationFrame(measure); }
-  function onScroll() { document.body.classList.toggle('is-scrolled', window.scrollY > 4); }
+
+  /* ---------- phone filters ---------- */
+  function filterControls(tb) {
+    return Array.prototype.filter.call(tb.children, function (c) { return !c.classList.contains('search') && !c.classList.contains('tb-filter-btn'); });
+  }
+  function activeCount(tb) {
+    let n = 0;
+    tb.querySelectorAll('select').forEach(function (s) { if (s.value !== '') n++; });
+    tb.querySelectorAll('input[type=checkbox]').forEach(function (c) { if (c.checked) n++; });
+    tb.querySelectorAll('input[type=date]').forEach(function (d) { if (d.defaultValue && d.value !== d.defaultValue) n++; });
+    return n;
+  }
+  function updateCount(tb) {
+    const b = tb.querySelector(':scope > .tb-filter-btn'); if (!b) return;
+    const n = activeCount(tb);
+    b.querySelector('.tb-count').textContent = n ? String(n) : '';
+    b.classList.toggle('on', tb.classList.contains('tb-open') || n > 0);
+  }
+  function setOpen(tb, open) {
+    tb.classList.toggle('tb-open', open);
+    const b = tb.querySelector(':scope > .tb-filter-btn');
+    if (b) b.setAttribute('aria-expanded', String(open));
+    updateCount(tb);
+  }
+  function enhanceToolbar(tb) {
+    if (tb.querySelector(':scope > .tb-filter-btn')) { updateCount(tb); return; }
+    if (filterControls(tb).length < 2) { tb.classList.remove('tb-collapse'); return; }
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'btn btn-ghost tb-filter-btn'; b.setAttribute('aria-expanded', String(tb.classList.contains('tb-open')));
+    b.innerHTML = FILTER_SVG + '<span>Filters</span><span class="tb-count"></span>';
+    b.addEventListener('click', function () { setOpen(tb, !tb.classList.contains('tb-open')); });
+    tb.appendChild(b);
+    tb.classList.add('tb-collapse');
+    if (!tb.dataset.uxBound) { tb.dataset.uxBound = '1'; tb.addEventListener('change', function () { updateCount(tb); }); }
+    updateCount(tb);
+  }
+  function enhance(view) {
+    view.querySelectorAll('.page .toolbar').forEach(enhanceToolbar);
+    view.querySelectorAll('.head-actions .btn-ghost:not([title])').forEach(function (b) { const t = b.textContent.trim(); if (t) { b.title = t; b.setAttribute('aria-label', t); } });
+    view.querySelectorAll('.table td.col-main > .link:not([title])').forEach(function (b) { b.title = b.textContent.trim(); });
+  }
+
+  /* ---------- KPI numbers count up when a page opens ---------- */
+  function countUp(view) {
+    const page = view.querySelector('.page.page-enter'); if (!page) return;
+    page.querySelectorAll('.ledger .fig b:not([data-counted])').forEach(function (b) {
+      b.dataset.counted = '1';
+      if (reduced.matches) return;
+      const txt = b.textContent.trim();
+      if (!/^\d{1,6}$/.test(txt)) return;
+      const end = parseInt(txt, 10); if (end < 2) return;
+      const t0 = performance.now(), dur = 700;
+      const step = function (now) {
+        if (!b.isConnected) return;
+        const k = Math.min(1, (now - t0) / dur);
+        b.textContent = String(Math.round(end * (1 - Math.pow(1 - k, 3))));
+        if (k < 1) requestAnimationFrame(step);
+      };
+      b.textContent = '0';
+      requestAnimationFrame(step);
+    });
+  }
+
+  /* ---------- sliding highlight in the sidebar and the bottom bar ---------- */
+  function makeInd(parent, cls) {
+    let ind = parent.querySelector(':scope > .' + cls);
+    if (!ind) {
+      ind = document.createElement(parent.tagName === 'UL' ? 'li' : 'span');
+      ind.className = cls + ' no-anim'; ind.setAttribute('aria-hidden', 'true'); ind.setAttribute('role', 'presentation');
+      parent.insertBefore(ind, parent.firstChild);
+      parent.classList.add('has-ind');
+      requestAnimationFrame(function () { requestAnimationFrame(function () { ind.classList.remove('no-anim'); }); });
+    }
+    return ind;
+  }
+  function placeIndicators() {
+    const nav = document.querySelector('#sidebar nav');
+    if (nav && nav.offsetWidth) {
+      const ind = makeInd(nav, 'nav-ind'), on = nav.querySelector('a.on');
+      if (on) {
+        ind.style.opacity = '1'; ind.style.width = on.offsetWidth + 'px'; ind.style.height = on.offsetHeight + 'px';
+        ind.style.transform = 'translate(' + on.offsetLeft + 'px,' + on.offsetTop + 'px)';
+      } else ind.style.opacity = '0';
+    }
+    const ul = document.querySelector('#bottomnav ul');
+    if (ul && ul.offsetWidth) {
+      const bar = makeInd(ul, 'bn-ind'), item = ul.querySelector('[data-nav].on');
+      if (item) {
+        const w = item.offsetWidth * 0.44;
+        bar.style.opacity = '1'; bar.style.width = w + 'px';
+        bar.style.transform = 'translateX(' + (item.offsetLeft + (item.offsetWidth - w) / 2) + 'px)';
+      } else bar.style.opacity = '0';
+    }
+  }
+
+  /* ---------- scroll: shadow under the frozen header; phones shrink it while scrolling down ---------- */
+  let lastY = 0, acc = 0, ticking = false;
+  function setCompact(on) {
+    const b = document.body;
+    if (b.classList.contains('head-compact') === on) return;
+    b.classList.toggle('head-compact', on);
+    acc = 0;
+    if (on) document.querySelectorAll('#view .toolbar.tb-open').forEach(function (tb) { setOpen(tb, false); });
+  }
+  function onScroll() {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(function () {
+      ticking = false;
+      const y = window.scrollY, dy = y - lastY;
+      document.body.classList.toggle('is-scrolled', y > 4);
+      if (!mqPhone.matches || y < 48) setCompact(false);
+      else if (dy > 0) { acc = acc > 0 ? acc + dy : dy; if (acc > 30 && y > 120) setCompact(true); }
+      else if (dy < 0) { acc = acc < 0 ? acc + dy : dy; if (acc < -48) setCompact(false); }
+      lastY = y;
+    });
+  }
+
   document.addEventListener('DOMContentLoaded', function () {
     const view = document.getElementById('view');
-    // subtree: the router inserts an empty page first and each page fills it in afterwards.
-    if (view && window.MutationObserver) new MutationObserver(schedule).observe(view, { childList: true, subtree: true });
+    if (window.MutationObserver) {
+      // subtree: the router inserts an empty page first and each page fills it in afterwards.
+      if (view) new MutationObserver(schedule).observe(view, { childList: true, subtree: true });
+      ['sidebar', 'bottomnav'].forEach(function (id) {
+        const el = document.getElementById(id);
+        if (el) new MutationObserver(schedule).observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+      });
+    }
     window.addEventListener('resize', schedule);
-    window.addEventListener('hashchange', schedule);
+    // the header shrinks with a short transition: measure again once it has finished
+    document.addEventListener('transitionend', function (e) { if (e.target.closest && e.target.closest('.page-head, .toolbar, #topbar')) schedule(); });
+    if (mqPhone.addEventListener) mqPhone.addEventListener('change', schedule);
+    window.addEventListener('hashchange', function () { setCompact(false); lastY = 0; schedule(); });
     window.addEventListener('scroll', onScroll, { passive: true });
     schedule(); onScroll();
   });
