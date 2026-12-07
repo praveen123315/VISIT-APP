@@ -615,7 +615,111 @@ li.pk-row.sel { background: var(--brand-t); }
   .rp-head { flex-direction: column; }
     .rp-table td.wrap { max-width: none; min-width: 0; }
 }
-</style>
+
+/* =====================================================================
+   v2 (Dec 2026): sticky page header, refreshed look, denser phone layout.
+   Everything below only overrides the rules above; delete this block to go back.
+   ===================================================================== */
+:root {
+  --paper: #f3f5f6; --line: #e1e6e9; --line-2: #edf0f2;
+  --shadow-1: 0 1px 2px rgba(16,24,32,.05), 0 1px 1px rgba(16,24,32,.03);
+  --shadow-2: 0 6px 18px rgba(16,24,32,.09), 0 2px 4px rgba(16,24,32,.05);
+  --head-h: 0px;
+}
+/* The router focuses each page title for screen readers; that must not draw a box around it. */
+.page h1[tabindex="-1"]:focus, .page h1[tabindex="-1"]:focus-visible { outline: none; }
+
+/* --- sidebar --- */
+#sidebar { background: linear-gradient(180deg, #17222d 0%, #111a22 100%); }
+#sidebar nav a { border-radius: 10px; padding: 10px 12px; transition: background-color .15s, color .15s; }
+#sidebar nav a .ic { opacity: .8; }
+#sidebar nav a.on { background: rgba(70,179,198,.16); box-shadow: inset 3px 0 0 #5cc6d8; }
+#sidebar nav a.on .ic { opacity: 1; color: #8fe0ec; }
+.brand-plate { box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+
+/* --- surfaces --- */
+.panel, .table-wrap, .skeleton, .stop-card { border-color: var(--line); box-shadow: var(--shadow-1); }
+.panel { border-radius: 16px; }
+.panel-h, .panel-head .panel-h { font-size: 16.5px; letter-spacing: .005em; }
+.stop-card { transition: box-shadow .15s, transform .15s; }
+.stop-card:hover { box-shadow: var(--shadow-2); }
+.ledger { gap: 12px; background: none; border: 0; overflow: visible; }
+.fig { border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow-1); position: relative; overflow: hidden; padding: 16px 18px 14px; }
+.fig::before { content: ''; position: absolute; left: 0; top: 0; right: 0; height: 3px; background: var(--brand); opacity: .55; }
+.fig.warn::before { background: var(--signal); opacity: .8; }
+.fig.flag::before { background: var(--flag); opacity: .8; }
+.fig.good::before { background: var(--done); opacity: .8; }
+.fig span { font-weight: 500; }
+button.fig { transition: box-shadow .15s, transform .15s; }
+button.fig:hover { background: var(--surface); box-shadow: var(--shadow-2); transform: translateY(-1px); }
+.banner { box-shadow: var(--shadow-1); }
+.empty { border-color: #cfd6db; background: linear-gradient(180deg, #fff, #fafbfb); }
+
+/* --- buttons --- */
+.btn-primary { box-shadow: 0 1px 2px rgba(7,80,94,.3); }
+.btn-primary:hover:not(:disabled) { box-shadow: 0 4px 12px rgba(7,80,94,.28); }
+.btn-signal { box-shadow: 0 1px 2px rgba(150,74,0,.3); }
+.btn-ghost { box-shadow: var(--shadow-1); }
+
+/* --- tables --- */
+.table th { font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: #6d7984; background: #f8fafa; }
+.table tbody tr { transition: background-color .1s; }
+.table tbody tr:hover td { background: #f5f9fa; }
+
+/* --- address check after the first visit --- */
+.addr-ref { border: 1px solid var(--line); border-radius: var(--r-m); padding: 10px 12px; margin: 0 0 12px; background: var(--paper); }
+.addr-ref > span { display: block; font-size: 12px; font-weight: 500; color: var(--ink-3); margin-bottom: 2px; }
+.addr-ref > span em { font-style: normal; color: var(--signal); margin-left: 4px; }
+.addr-ref p { font-size: 14px; overflow-wrap: anywhere; }
+.addr-ref.is-gps { background: var(--brand-t); border-color: #b9dde3; }
+.addr-ref .btn { margin-top: 8px; }
+
+/* --- sticky page header (tablet and desktop) --- */
+@media (min-width: 960px) {
+  .page-head {
+    position: sticky; top: 0; z-index: 30;
+    margin: -28px -32px 18px; padding: 22px 32px 14px; align-items: center;
+    background: rgba(243,245,246,.88);
+    -webkit-backdrop-filter: saturate(160%) blur(10px); backdrop-filter: saturate(160%) blur(10px);
+    transition: box-shadow .2s, background-color .2s;
+  }
+  body.is-scrolled .page-head { background: rgba(243,245,246,.95); box-shadow: 0 1px 0 var(--line), 0 10px 18px -14px rgba(16,24,32,.35); }
+  /* Column headings stay visible right under the page header while a long list scrolls. */
+  .table-wrap { overflow: clip; }
+  .table thead th { position: sticky; top: var(--head-h); z-index: 4; }
+  .rp-body .table-wrap { overflow-x: auto; }
+  .rp-body .table thead th { position: static; }
+  .bulkbar { top: calc(var(--head-h) + 8px); }
+  .plan-form, .today-map { top: calc(var(--head-h) + 12px); }
+  .today-map .map-box-lg { height: calc(100vh - var(--head-h) - 40px); }
+  .rp-nav { top: calc(var(--head-h) + 12px); max-height: calc(100vh - var(--head-h) - 24px); }
+}
+
+/* --- phones --- */
+@media (max-width: 959px) {
+  #topbar { background: linear-gradient(90deg, #17222d, #0f3d47); box-shadow: 0 2px 10px rgba(10,20,30,.18); }
+  #bottomnav { background: rgba(255,255,255,.94); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+  .bulkbar { top: calc(62px + env(safe-area-inset-top)); }
+}
+@media (max-width: 760px) {
+  .page-head { margin-bottom: 14px; gap: 12px; }
+  .head-actions { width: 100%; }
+  .head-actions .btn { flex: 1 1 auto; height: 42px; padding: 0 12px; }
+  /* Filters: search on its own row, the dropdowns two per row instead of one per row. */
+  .toolbar select.input, .toolbar .mini { flex: 1 1 calc(50% - 4px); min-width: 0; }
+  .ledger { gap: 10px; }
+  .fig { padding: 12px 14px 11px; }
+  .fig b { font-size: 26px; }
+
+  /* List cards: details in two columns, so each customer takes about half the height. */
+  .table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 14px; padding: 12px 14px; box-shadow: var(--shadow-1); }
+  .table td { display: block; text-align: left; padding: 4px 0; font-size: 14px; min-width: 0; overflow-wrap: anywhere; }
+  .table td::before { display: block; font-size: 11.5px; margin-bottom: 1px; }
+  .table td.col-main, .table td.col-act, .table td:has(.addr) { grid-column: 1 / -1; }
+  .table td.col-main { padding: 0 34px 4px 0; }
+  .table td.col-act { display: flex; flex-wrap: wrap; gap: 8px; }
+  .table td.col-sel { top: 12px; }
+}</style>
 </head>
 <body>
   <div id="busybar" aria-hidden="true"></div>
@@ -834,6 +938,8 @@ li.pk-row.sel { background: var(--brand-t); }
     leadSave: function (p) { return rpc('save_lead', { p: p }); },
     accountSave: function (p) { return rpc('save_account', { p: p }); },
     leadConvert: function (p) { return rpc('convert_lead', { p_lead_id: p.LeadID }); },
+    // Salesperson confirms a customer's full address on site, right after the first check-in saved its location.
+    customerAddress: function (p) { return rpc('confirm_customer_address', { p_entity_type: p.EntityType, p_entity_id: p.EntityID, p_address: p.Address, p_city: p.City || null }); },
     assign: function (p) { return rpc('assign_customers', { p_entity_type: p.entityType, p_ids: p.ids, p_user_id: p.userId }); },
     customerDelete: function (p) { return rpc('delete_customers', { p_entity_type: p.entityType, p_ids: p.ids }); },
     leadImport: function (p) { return rpc('import_customers', { p_kind: 'Lead', p_rows: p.rows }); },
@@ -1082,8 +1188,8 @@ li.pk-row.sel { background: var(--brand-t); }
     return SV.fmtDateShort(day) + ', ' + SV.fmtTime(iso);
   };
   SV.isoDate = function (iso) { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('en-CA', { timeZone: tz() }); };
-  SV.timeParts = function (hhmm) {            // '14:30' -> {t:'2:30', ap:'pm'}
-    const m = /^(\d{2}):(\d{2})$/.exec(hhmm || '');
+  SV.timeParts = function (hhmm) {            // '14:30' or Postgres '14:30:00' -> {t:'2:30', ap:'pm'}
+    const m = /^(\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$/.exec(String(hhmm || '').trim());
     if (!m) return { t: '—', ap: '' };
     let h = +m[1]; const ap = h >= 12 ? 'pm' : 'am'; h = h % 12 || 12;
     return { t: h + ':' + m[2], ap: ap };
@@ -1597,7 +1703,7 @@ li.pk-row.sel { background: var(--brand-t); }
       const S = SV.state.settings;
       return '<div class="grid-2">' +
         SV.field.input('PlannedDate', 'Visit date', { type: 'date', value: v.PlannedDate || SV.today(), required: true, min: SV.today() }) +
-        SV.field.input('PlannedTime', 'Time', { type: 'time', value: v.PlannedTime || '10:00', required: true }) + '</div>' +
+        SV.field.input('PlannedTime', 'Time', { type: 'time', value: (v.PlannedTime ? String(v.PlannedTime).slice(0, 5) : '10:00'), required: true }) + '</div>' +
         SV.field.select('Purpose', 'Purpose', S.VisitPurposes, { value: v.Purpose || '', required: true, placeholder: 'Choose a purpose' }) +
         SV.field.textarea('Remarks', 'Remarks', { value: v.Remarks || '', rows: 2, maxlength: 500, placeholder: 'What should be discussed or carried?' });
     },
@@ -1606,6 +1712,8 @@ li.pk-row.sel { background: var(--brand-t); }
       if (!d.PlannedDate) err.PlannedDate = 'Choose a visit date.';
       else if (d.PlannedDate < SV.today()) err.PlannedDate = 'Visit date cannot be in the past.';
       if (!d.PlannedTime) err.PlannedTime = 'Choose a time.';
+      // 13% of the visits planned in the old app were between midnight and 6 am: AM/PM picked by mistake.
+      else if (d.PlannedTime < '06:00') err.PlannedTime = 'That is ' + SV.fmtPlanned(d.PlannedTime) + ', in the night. Check AM / PM.';
       if (!d.Purpose) err.Purpose = 'Choose a purpose.';
       return { data: d, errors: err };
     },
@@ -1674,9 +1782,47 @@ li.pk-row.sel { background: var(--brand-t); }
           ctl.close();
           SV.ok('Checked in at ' + SV.fmtTime(r.visit.Log.CheckInTime) + (r.flag === 'FAR' ? '. Flagged: not at the customer address (' + SV.fmtDistance(r.distanceM) + ' away).' : r.locationCaptured ? '. Your location is now saved as the customer\'s verified location.' : r.lowAccuracy ? '. GPS was too vague to save the customer\'s location.' : '.'));
           if (done) done(r);
+          // First visit: the location was just captured, so this is the moment to record the correct full address too.
+          if (r.locationCaptured) V.confirmAddress(v, address || (r.visit && r.visit.Log && r.visit.Log.CheckInAddress) || '');
         } catch (e) { SV.fail(e); SV.busy(btn, false); }
       });
       locate();
+    },
+
+    /* ---------- confirm the full address at the first visit ---------- */
+    // The old address is never thrown away: it is shown for reference, the GPS address is offered,
+    // and the salesperson, standing at the customer's door, saves the correct complete one.
+    confirmAddress: function (v, gps) {
+      const c = v.Customer || {}, old = String(c.Address || '').trim();
+      gps = String(gps || '').trim();
+      const weak = !old || old.length < 20 || !/\d{6}/.test(old);
+      const ctl = SV.modal({
+        title: 'Confirm the full address', size: 'sm',
+        html: '<p class="confirm-text">This is the first visit to <strong>' + esc(c.Name || v.CustomerName) + '</strong>, so its location has just been saved from your GPS. ' +
+            'While you are here, make sure its address is complete: shop or plot number, street, area, landmark and PIN code.</p>' +
+          (old ? '<div class="addr-ref"><span>Address on file' + (weak ? ' <em>looks incomplete</em>' : '') + '</span><p>' + esc(old) + '</p></div>' : '') +
+          (gps ? '<div class="addr-ref is-gps"><span>Address from your GPS</span><p>' + esc(gps) + '</p><button type="button" class="btn btn-ghost btn-sm" id="ca-use">Use this</button></div>' : '') +
+          '<form id="ca-form" novalidate>' +
+          SV.field.textarea('Address', 'Full address', { value: weak && gps ? gps : old, rows: 3, maxlength: 300, required: true, placeholder: 'Shop / plot no., street, area, landmark, PIN code' }) +
+          SV.field.input('City', 'City', { value: c.City || '', maxlength: 60 }) + '</form>',
+        footer: '<button class="btn btn-ghost" data-close>Skip for now</button><button class="btn btn-primary" id="ca-go">' + icon('check') + 'Save address</button>'
+      });
+      const use = ctl.q('#ca-use');
+      if (use) use.addEventListener('click', function () { const t = ctl.q('#f-Address'); t.value = gps; t.focus(); });
+      ctl.q('#ca-go').addEventListener('click', async function () {
+        const form = ctl.q('#ca-form'), d = SV.formData(form), err = {};
+        if (d.Address.length < 10) err.Address = 'Enter the full address (at least 10 characters).';
+        if (!SV.showErrors(form, err)) return;
+        const btn = ctl.q('#ca-go'); SV.busy(btn, true, 'Saving');
+        try {
+          await SV.api('customerAddress', { EntityType: v.EntityType, EntityID: v.EntityID, Address: d.Address, City: d.City });
+          ctl.close(); SV.ok('Address saved for ' + (c.Name || v.CustomerName) + '.');
+        } catch (e) {
+          SV.busy(btn, false);
+          if (/confirm_customer_address|Could not find the function/i.test(e.message || '')) SV.toast('error', 'Saving addresses here is not switched on yet. Ask your admin to finish the app update.');
+          else SV.fail(e);
+        }
+      });
     },
 
     /* ---------- check out ---------- */
@@ -1718,6 +1864,7 @@ li.pk-row.sel { background: var(--brand-t); }
         if (d.Remarks.length < 5) err.Remarks = 'Enter remarks (at least 5 characters).';
         if (d.NextVisitDate && d.NextVisitDate < SV.today()) err.NextVisitDate = 'Next visit cannot be in the past.';
         if (d.NextVisitDate && !d.NextVisitTime) err.NextVisitTime = 'Choose a time.';
+        else if (d.NextVisitDate && d.NextVisitTime < '06:00') err.NextVisitTime = 'That is ' + SV.fmtPlanned(d.NextVisitTime) + ', in the night. Check AM / PM.';
         if (!SV.showErrors(form, err)) return;
         SV.busy(btn, true, 'Getting location');
         let pos;
@@ -3653,7 +3800,10 @@ li.pk-row.sel { background: var(--brand-t); }
     return Object.assign({}, d, {
       counts: Object.assign({ todayTotal: 0, todayCompleted: 0, pending: 0, upcoming: 0, completedMonth: 0, leads: 0, accounts: 0 }, d.counts),
       unassigned: Object.assign({ leads: 0, accounts: 0 }, d.unassigned),
-      todayVisits: arr('todayVisits'), pendingVisits: arr('pendingVisits'), upcoming: arr('upcoming'), recent: arr('recent'),
+      todayVisits: arr('todayVisits'), pendingVisits: arr('pendingVisits'), upcoming: arr('upcoming'),
+      // Only visits that were actually checked out. The server also returns a duplicate, never-closed
+      // check-in of the same visit, which used to show as "1 Jan" at the top of this list.
+      recent: arr('recent').filter(function (l) { return l && l.CheckOutTime; }),
       team: arr('team'), todayCheckins: arr('todayCheckins')
     });
   }
@@ -3699,7 +3849,7 @@ li.pk-row.sel { background: var(--brand-t); }
         html += panel('Upcoming', 'plan', 'Visit plan', d.upcoming.length ? '<ul class="mlist">' + d.upcoming.map(function (v) { return mrow(v, admin); }).join('') + '</ul>' : '<p class="muted pad">No upcoming visits.</p>');
         html += panel('Recently completed', 'history', 'History', d.recent.length
           ? '<ul class="mlist">' + d.recent.map(function (l) {
-            return '<li><div class="mrow static"><span class="mt"><small>' + esc(SV.fmtDateShort(SV.isoDate(l.CheckOutTime))) + '</small>' + esc(SV.fmtTime(l.CheckOutTime)) + '</span><span class="mn"><strong>' + esc(l.CustomerName) + '</strong><small>' + esc(l.Outcome || '') + (admin ? ', ' + esc(l.UserName) : '') + '</small></span><span class="mr">' + esc(SV.fmtDuration(l.DurationMin)) + '</span></div></li>';
+            return '<li><div class="mrow static"><span class="mt"><small>' + esc(SV.fmtDateShort(SV.isoDate(l.CheckOutTime))) + '</small>' + esc(SV.fmtTime(l.CheckOutTime)) + '</span><span class="mn"><strong>' + esc(l.CustomerName) + '</strong><small>' + esc([l.Outcome, admin ? l.UserName : ''].filter(Boolean).join(', ')) + '</small></span><span class="mr">' + esc(SV.fmtDuration(l.DurationMin)) + '</span></div></li>';
           }).join('') + '</ul>' : '<p class="muted pad">Completed visits show up here.</p>');
         html += '</div>';
 
@@ -3890,7 +4040,9 @@ li.pk-row.sel { background: var(--brand-t); }
           { label: 'Last sign-in', render: function (u) { return u.LastLogin ? esc(SV.fmtDateTime(u.LastLogin)) : 'Never'; } },
           { label: 'Status', render: function (u) { return u.Active ? '<span class="badge b-done">Active</span>' : '<span class="badge b-mute">Inactive</span>'; } },
           { label: '', mobileLabel: '', cls: 'col-act', render: function (u) { return '<button class="btn btn-ghost btn-sm" data-act="edit" data-id="' + esc(u.UserID) + '">' + icon('edit') + 'Edit</button>'; } }
-        ], rows: users
+        ], rows: users.slice().sort(function (a, b) {          // active people first, then by name
+          return (b.Active ? 1 : 0) - (a.Active ? 1 : 0) || String(a.FullName || '').localeCompare(String(b.FullName || ''));
+        })
       });
       SV.bind(root, {
         add: function () { userForm(null, reload); },
@@ -4184,6 +4336,40 @@ document.querySelectorAll("[data-brand]").forEach(function (e) { e.setAttribute(
     });
   }
   document.addEventListener('DOMContentLoaded', boot);
+})();
+</script>
+<script>
+/* ---- js/sticky.js ---- */
+/* Keeps the page header pinned while scrolling: measures its height into --head-h (so table column
+ * headings stick right below it) and marks the body once the page has scrolled (for the shadow). */
+(function () {
+  'use strict';
+  const root = document.documentElement;
+  let watched = null, frame = 0;
+  const ro = window.ResizeObserver ? new ResizeObserver(function () { schedule(); }) : null;
+  function measure() {
+    frame = 0;
+    const view = document.getElementById('view');
+    const head = view && view.querySelector('.page-head');
+    if (head !== watched) {
+      if (ro && watched) ro.unobserve(watched);
+      watched = head;
+      if (ro && head) ro.observe(head);
+    }
+    const sticky = head && getComputedStyle(head).position === 'sticky';
+    root.style.setProperty('--head-h', (sticky ? head.getBoundingClientRect().height : 0) + 'px');
+  }
+  function schedule() { if (!frame) frame = requestAnimationFrame(measure); }
+  function onScroll() { document.body.classList.toggle('is-scrolled', window.scrollY > 4); }
+  document.addEventListener('DOMContentLoaded', function () {
+    const view = document.getElementById('view');
+    // subtree: the router inserts an empty page first and each page fills it in afterwards.
+    if (view && window.MutationObserver) new MutationObserver(schedule).observe(view, { childList: true, subtree: true });
+    window.addEventListener('resize', schedule);
+    window.addEventListener('hashchange', schedule);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    schedule(); onScroll();
+  });
 })();
 </script>
 </body>
