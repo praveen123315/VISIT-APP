@@ -11,22 +11,26 @@
 /* =====================================================================
  *  CONFIGURATION  -  EDIT ONLY THIS BLOCK
  * =====================================================================
- *  1. API_URL       : the Web App URL you get after deploying Apps Script
- *                     (it ends with /exec).  <-- YOU MUST PASTE THIS
- *  2. MAPS_API_KEY  : your Google Maps JavaScript API key (already filled in).
+ *  1. SUPABASE_URL      : your Supabase project URL.           <-- YOU MUST PASTE THIS
+ *  2. SUPABASE_ANON_KEY : your Supabase project's anon/public key (Project Settings ->
+ *                     API). This is not a secret -- it is safe in client code; every
+ *                     table and function behind it is locked down by Row Level Security.
+ *                     <-- YOU MUST PASTE THIS
+ *  3. MAPS_API_KEY  : your Google Maps JavaScript API key (already filled in).
  *                     Restrict it to your GitHub Pages address in Google Cloud.
- *  Nothing here is secret: the key is protected by the website
- *  restriction, and the Google Sheet is only reachable through the API.
  * ===================================================================== */
 window.APP_CONFIG = {
-  API_URL: 'https://script.google.com/macros/s/AKfycbz-T7QhhHqRH01DK1izp4XvCrPSteaytfRMx1pEEc9TD1NIwIelQMojZfSHdKc2ISyP/exec',
+  SUPABASE_URL: 'https://lcmxsctjhikpcugdeutu.supabase.co',
+  SUPABASE_ANON_KEY: 'sb_publishable_HRqafM5Rr7LfC4CK_ItlPw_7asybLSe',
+  GEOCODE_FUNCTION_URL: 'https://lcmxsctjhikpcugdeutu.supabase.co/functions/v1/geocode',
   MAPS_API_KEY: 'AIzaSyCcfIiNMDCMFBM6iCG8IpncfR-inyWhnhU',
 
-  APP_NAME: 'Sales Visit Manager',                 // shown on the login page until the Settings sheet loads
+  APP_NAME: 'Sales Visit Manager',                 // shown on the login page until Settings loads
   DEFAULT_MAP_CENTER: { lat: 28.6139, lng: 77.2090 }, // used when there is nothing to show on a map
-  REQUEST_TIMEOUT_MS: 60000          // Apps Script can take several seconds to wake up after being idle
+  REQUEST_TIMEOUT_MS: 20000          // Supabase doesn't need Apps Script's long cold-start allowance
 };
 </script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#141c25">
   <meta name="robots" content="noindex">
@@ -102,6 +106,8 @@ body.is-busy #busybar { width: 82%; opacity: 1; transition: width 8s cubic-bezie
 .btn-danger:hover:not(:disabled) { background: var(--flag-x); color: #fff; }
 .btn-ghost { background: var(--surface); border-color: var(--line); color: var(--ink); }
 .btn-ghost:hover:not(:disabled) { background: var(--paper); border-color: #c8cfd4; color: var(--ink); }
+.btn-google { background: #fff; border-color: var(--line); color: #3c4043; gap: 10px; }
+.btn-google:hover:not(:disabled) { background: var(--paper); border-color: #c8cfd4; }
 .btn-sm { height: 32px; padding: 0 11px; font-size: 13px; gap: 6px; border-radius: 8px; }
 .btn-sm .ic { width: 16px; height: 16px; }
 .btn-lg { height: 48px; font-size: 16px; }
@@ -628,28 +634,36 @@ li.pk-row.sel { background: var(--brand-t); }
     </section>
     <section class="login-card">
       <div class="login-brand"><img class="login-logo" data-brand="full" alt="Surface Paints Pvt. Ltd."><span id="login-app">Sales Visit Manager</span></div>
-      <h1>Sign in</h1>
-      <p class="muted">Use the username and password from your administrator.</p>
       <div id="cfg-warn" class="callout" hidden>
-        <span>The app is not connected to its backend yet. Open <code>index.html</code> in a text editor and set <code>API_URL</code> in the CONFIG block at the top. The setup guide explains where to find it.</span>
+        <span>The app is not connected to its backend yet. Open <code>index.html</code> in a text editor and set <code>SUPABASE_URL</code> and <code>SUPABASE_ANON_KEY</code> in the CONFIG block at the top.</span>
       </div>
       <div id="login-notice" class="notice" role="alert" hidden></div>
-      <form id="login-form" novalidate>
-        <div class="field" data-field="username">
-          <label for="l-username">Username</label>
-          <input class="input" id="l-username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false">
-          <p class="field-err" id="e-username" hidden></p>
-        </div>
-        <div class="field" data-field="password">
-          <label for="l-password">Password</label>
-          <div class="pw-wrap">
-            <input class="input" id="l-password" name="password" type="password" autocomplete="current-password">
-            <button type="button" class="pw-toggle" id="l-toggle" aria-pressed="false">Show</button>
-          </div>
-          <p class="field-err" id="e-password" hidden></p>
-        </div>
-        <button class="btn btn-primary btn-block btn-lg" id="login-go" type="submit">Sign in</button>
-      </form>
+
+      <!-- Default: not signed in yet -->
+      <div id="login-signin">
+        <h1>Sign in</h1>
+        <p class="muted">Sign in with the Google account your administrator has on file for you.</p>
+        <button class="btn btn-google btn-block btn-lg" id="login-google" type="button">
+          <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92c1.7-1.57 2.68-3.88 2.68-6.62z"/><path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.81.54-1.84.86-3.04.86-2.34 0-4.32-1.58-5.03-3.71H.96v2.33A9 9 0 0 0 9 18z"/><path fill="#FBBC05" d="M3.97 10.71A5.4 5.4 0 0 1 3.68 9c0-.59.1-1.17.29-1.71V4.96H.96A9 9 0 0 0 0 9c0 1.45.35 2.83.96 4.04l3.01-2.33z"/><path fill="#EA4335" d="M9 3.58c1.32 0 2.51.46 3.44 1.35l2.59-2.59C13.46.89 11.43 0 9 0A9 9 0 0 0 .96 4.96l3.01 2.33C4.68 5.16 6.66 3.58 9 3.58z"/></svg>
+          <span>Sign in with Google</span>
+        </button>
+      </div>
+
+      <!-- Signed in with Google, but not yet linked to a Sales Visit Manager account -->
+      <div id="login-pending" hidden>
+        <h1>Almost there</h1>
+        <p class="muted">You're signed in as <strong id="pending-email"></strong>, but an admin hasn't linked this sign-in to your account yet. Ask your administrator to approve it on the Team page -- this page will update once they do.</p>
+        <button class="btn btn-ghost btn-block" id="login-recheck" type="button">Check again</button>
+        <button class="btn btn-ghost btn-block" id="login-signout-pending" type="button">Sign in as someone else</button>
+      </div>
+
+      <!-- An admin explicitly rejected this sign-in -->
+      <div id="login-rejected" hidden>
+        <h1>Sign-in not approved</h1>
+        <p class="muted">Your administrator did not approve <strong id="rejected-email"></strong> for this app. Contact them if you believe this is a mistake.</p>
+        <button class="btn btn-ghost btn-block" id="login-signout-rejected" type="button">Sign in as someone else</button>
+      </div>
+
       <p class="login-foot">&copy; Surface Paints Private Limited</p>
     </section>
   </main>
@@ -670,27 +684,41 @@ li.pk-row.sel { background: var(--brand-t); }
   
   <script>
 /* ---- js/api.js ---- */
-/* API client: talks to the Apps Script Web App. Holds the session token. */
+/* API client: talks to Supabase (Postgres RPCs + PostgREST reads + Edge Functions) instead of the
+ * old Apps Script Web App. Google sign-in replaces the username/password login; Supabase's own
+ * client keeps the session (refresh tokens included) in localStorage, so there is no token for
+ * this file to manage by hand the way the old one did. */
 (function () {
   'use strict';
   const SV = window.SV = window.SV || {};
-  const KEY = 'sv_session_v1';
-
-  SV.session = {
-    load() {
-      try {
-        const s = JSON.parse(localStorage.getItem(KEY) || 'null');
-        if (s && s.token && s.expiresAt > Date.now()) return s;
-      } catch (e) { /* ignore */ }
-      return null;
-    },
-    save(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* private mode */ } },
-    clear() { try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ } }
-  };
 
   SV.apiConfigured = function () {
-    const u = window.APP_CONFIG.API_URL || '';
-    return /^https:\/\/script\.google(usercontent)?\.com\//.test(u) && u.indexOf('PASTE_') === -1;
+    const c = window.APP_CONFIG || {};
+    return !!(c.SUPABASE_URL && c.SUPABASE_ANON_KEY && c.SUPABASE_ANON_KEY.indexOf('PASTE-YOUR') === -1);
+  };
+
+  // One client for the whole app. Created lazily so a not-yet-configured install still loads the
+  // page (SV.apiConfigured() is what gates everything else) instead of throwing on the first line.
+  let sb = null;
+  function client() {
+    if (sb) return sb;
+    const c = window.APP_CONFIG;
+    sb = window.supabase.createClient(c.SUPABASE_URL, c.SUPABASE_ANON_KEY, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+    });
+    return sb;
+  }
+  SV.sb = client;    // exposed for app.js (sign-in / sign-out / session) and the admin Team page
+
+  /** Resolves to the live Supabase session, or null when signed out. Supersedes the old
+   *  SV.session.load()/.save()/.clear(), which managed a hand-rolled token; Supabase manages its
+   *  own session (including silent refresh) and this just asks it for the current one. */
+  SV.session = {
+    async get() {
+      if (!SV.apiConfigured()) return null;
+      const { data } = await client().auth.getSession();
+      return data.session || null;
+    }
   };
 
   let inflight = 0;
@@ -752,44 +780,136 @@ li.pk-row.sel { background: var(--brand-t); }
     return 'Something went wrong while showing this page. Try again.';
   };
 
-  async function call(action, params, opts) {
-    const cfg = window.APP_CONFIG;
-    if (!SV.apiConfigured()) throw new ApiError('CONFIG', 'The app is not connected to its backend yet. Set API_URL in js/config.js.');
-    const sess = SV.session.load();
-    const ctrl = new AbortController();
-    const timer = setTimeout(function () { ctrl.abort(); }, (opts && opts.timeout) || cfg.REQUEST_TIMEOUT_MS || 30000);
-    busy(1);
-    let res;
+  // Every one of our own SQL functions raises 'CODE: message' (see schema.sql/functions.sql) --
+  // parsed here into the same {code, message} shape ApiError has always carried, so SV.errText
+  // and every screen's catch block keep working unchanged. A plain PostgREST read that fails
+  // (almost always a network drop; RLS makes a *wrong* read return zero rows, not an error) has no
+  // such prefix and gets a generic message instead.
+  function pgError(e) {
+    const raw = (e && e.message) || '';
+    const m = /^([A-Z_]+):\s*(.*)$/.exec(raw);
+    if (m) return new ApiError(m[1], m[2]);
+    if (e && (e.message === 'Failed to fetch' || e.name === 'AbortError' || /network/i.test(raw))) {
+      return new ApiError('NETWORK', 'Cannot reach the server. Check your internet connection and try again.');
+    }
+    return new ApiError('SERVER', raw || 'Something went wrong. Try again.');
+  }
+
+  /** params.address if the caller already has one (js/maps.js resolves this client-side first);
+   *  otherwise the same server-side fallback Code.gs used, now an Edge Function call instead of a
+   *  direct Maps API call. Swallows its own failure (an address is never required to check in). */
+  async function resolveAddress(p) {
+    const a = (p && p.address) || '';
+    if (a) return a;
+    if (!window.APP_CONFIG.GEOCODE_FUNCTION_URL) return '';
     try {
-      res = await fetch(cfg.API_URL, {
-        method: 'POST',
-        // text/plain keeps this a "simple" request, so the browser skips the CORS preflight Apps Script cannot answer
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action: action, token: sess ? sess.token : '', params: params || {} }),
-        credentials: 'omit',
-        redirect: 'follow',
-        signal: ctrl.signal
+      const { data, error } = await client().functions.invoke('geocode', { body: { action: 'reverseGeocode', lat: p.lat, lng: p.lng } });
+      if (error || !data || data.ok === false) return '';
+      return (data.data && data.data.address) || '';
+    } catch (e) { return ''; }
+  }
+
+  function rpc(name, args) {
+    return client().rpc(name, args).then(function (r) { if (r.error) throw r.error; return r.data; });
+  }
+  function selectAll(view) {
+    return client().from(view).select('*').then(function (r) { if (r.error) throw r.error; return r.data || []; });
+  }
+
+  // One async handler per action the frontend calls. Each returns the exact data shape js/api.js's
+  // callers already expect (the same shape Code.gs's apiX_ functions used to return) -- the point
+  // of this file is that nothing above SV.api has to change.
+  const HANDLERS = {
+    me: function () { return rpc('get_me'); },
+    updateProfile: function (p) { return rpc('update_own_profile', { p_full_name: p.FullName, p_email: p.Email, p_mobile: p.Mobile }); },
+    dashboard: function (p) { return rpc('get_dashboard', { p_assigned_to: (p && p.assignedTo) || null }); },
+
+    leadList: function () { return selectAll('v_leads').then(function (leads) { return { leads: leads }; }); },
+    accountList: function () { return selectAll('v_accounts').then(function (accounts) { return { accounts: accounts }; }); },
+    userList: function () { return selectAll('v_users').then(function (users) { return { users: users }; }); },
+
+    leadGet: function (p) { return getOne('Lead', 'v_leads', 'LeadID', p.LeadID, 'lead'); },
+    accountGet: function (p) { return getOne('Account', 'v_accounts', 'AccountID', p.AccountID, 'account'); },
+
+    leadSave: function (p) { return rpc('save_lead', { p: p }); },
+    accountSave: function (p) { return rpc('save_account', { p: p }); },
+    leadConvert: function (p) { return rpc('convert_lead', { p_lead_id: p.LeadID }); },
+    assign: function (p) { return rpc('assign_customers', { p_entity_type: p.entityType, p_ids: p.ids, p_user_id: p.userId }); },
+    customerDelete: function (p) { return rpc('delete_customers', { p_entity_type: p.entityType, p_ids: p.ids }); },
+    leadImport: function (p) { return rpc('import_customers', { p_kind: 'Lead', p_rows: p.rows }); },
+    accountImport: function (p) { return rpc('import_customers', { p_kind: 'Account', p_rows: p.rows }); },
+    geocodePending: function (p) {
+      return client().functions.invoke('geocode', { body: { action: 'geocodePending', entityType: p.entityType, ids: p.ids } })
+        .then(function (r) { if (r.error) throw r.error; if (r.data && r.data.ok === false) throw new Error(r.data.error); return r.data.data; });
+    },
+
+    visitList: function (p) { return rpc('visit_list', { p_visit_id: p.VisitID || null, p_status: p.status || null, p_scope: p.scope || null, p_from: p.from || null, p_to: p.to || null, p_q: p.q || null, p_assigned_to: p.assignedTo || null }); },
+    todayVisits: function (p) { return rpc('today_visits', { p_assigned_to: (p && p.assignedTo) || null }); },
+    visitSave: function (p) { return rpc('plan_visit', { p: p }); },
+    visitSaveMany: function (p) { return rpc('plan_visits_many', { p: p }); },
+    visitCancel: function (p) { return rpc('cancel_visit', { p_visit_id: p.VisitID, p_reason: p.reason || null }); },
+    visitHistory: function (p) { return rpc('visit_history', { p_from: p.from || null, p_to: p.to || null, p_flag: p.flag || null, p_status: p.status || null, p_q: p.q || null, p_assigned_to: p.assignedTo || null }); },
+
+    checkIn: async function (p) {
+      const address = await resolveAddress(p);
+      return rpc('check_in', { p_visit_id: p.VisitID, p_lat: p.lat, p_lng: p.lng, p_accuracy: p.accuracy, p_address: address });
+    },
+    checkOut: async function (p) {
+      const address = await resolveAddress(p);
+      return rpc('check_out', {
+        p_visit_id: p.VisitID, p_lat: p.lat, p_lng: p.lng, p_accuracy: p.accuracy, p_address: address,
+        p_outcome: p.Outcome, p_remarks: p.Remarks, p_next_date: p.NextVisitDate || null, p_next_time: p.NextVisitTime || null,
+        p_next_purpose: p.NextVisitPurpose || null, p_lead_status: p.LeadStatus || null
       });
+    },
+
+    userSave: function (p) { return rpc('save_user', { p: p }); },
+    attendanceToday: function () { return rpc('attendance_today'); },
+    punchIn: async function (p) { const address = await resolveAddress(p); return rpc('punch_in', { p_lat: p.lat, p_lng: p.lng, p_accuracy: p.accuracy, p_address: address }); },
+    punchOut: async function (p) { const address = await resolveAddress(p); return rpc('punch_out', { p_lat: p.lat, p_lng: p.lng, p_accuracy: p.accuracy, p_address: address }); },
+    attendanceList: function (p) { return rpc('attendance_list', { p_from: (p && p.from) || null, p_to: (p && p.to) || null, p_user_id: (p && p.userId) || null }); },
+
+    // Hard-coded, not a lookup: the Reports page must only ever offer these two (standing
+    // requirement), and the metadata never changes, so there is nothing a round trip would add.
+    reportCatalog: function () {
+      const today = new Date().toISOString().slice(0, 10);
+      return {
+        reports: [
+          { id: 'visitSummary', title: 'Visit Summary Report', group: 'Reports', description: 'Customer visits by salesperson, visits by day and attendance with field hours, in one report. Filter by dates, salesperson, customer and visit status.', params: ['customer', 'status'], dates: true },
+          { id: 'customerAnalysis', title: 'Customer Visit Analysis Report', group: 'Reports', description: 'Every lead and account with its salesperson and last visit date, and how many customers each salesperson visited this month, last month, in the last 3 and 6 months and in the last year.', params: [], dates: false }
+        ],
+        defaults: { from: today.slice(0, 8) + '01', to: today }
+      };
+    },
+    reportRun: function (p) { return rpc('report_run', { p_id: p.id, p_from: p.from || null, p_to: p.to || null, p_customer: p.customer || null, p_status: p.status || null, p_user_id: p.userId || null }); }
+  };
+
+  /** leadGet / accountGet: the customer row plus its last 20 visits, same combined shape
+   *  Code.gs's entityVisits_ produced. */
+  async function getOne(entityType, view, idCol, id, outKey) {
+    const row = await client().from(view).select('*').eq(idCol, id).maybeSingle().then(function (r) { if (r.error) throw r.error; return r.data; });
+    if (!row) throw new ApiError('NOT_FOUND', 'Record not found');
+    const visits = await client().from('v_visits').select('*').eq('EntityType', entityType).eq('EntityID', id)
+      .order('PlannedDate', { ascending: false }).order('PlannedTime', { ascending: false }).limit(20)
+      .then(function (r) { if (r.error) throw r.error; return r.data || []; });
+    const out = {}; out[outKey] = row; out.visits = visits;
+    return out;
+  }
+
+  async function call(action, params, opts) {
+    if (!SV.apiConfigured()) throw new ApiError('CONFIG', 'The app is not connected to its backend yet. Open index.html and set SUPABASE_URL / SUPABASE_ANON_KEY in the CONFIG block.');
+    const h = HANDLERS[action];
+    if (!h) throw new ApiError('BAD_REQUEST', 'Unknown action.');
+    busy(1);
+    try {
+      return await h(params || {});
     } catch (e) {
-      throw new ApiError('NETWORK', e && e.name === 'AbortError'
-        ? 'The server took too long to respond. Try again.'
-        : 'Cannot reach the server. Check your internet connection and try again.');
+      const err = e instanceof ApiError ? e : pgError(e);
+      if (err.code === 'AUTH' && SV.onSessionExpired) SV.onSessionExpired(err.message);
+      throw err;
     } finally {
-      clearTimeout(timer);
       busy(-1);
     }
-    let body;
-    try { body = await res.json(); } catch (e) {
-      throw new ApiError('BAD_RESPONSE', 'The server sent an unexpected reply. Check that the Web App is deployed with access set to "Anyone" and that API_URL is the /exec link.');
-    }
-    if (!body || body.ok !== true) {
-      const code = (body && body.code) || 'SERVER';
-      const msg = (body && body.error) || 'Something went wrong. Try again.';
-      if (code === 'AUTH' && action !== 'login' && SV.onSessionExpired) SV.onSessionExpired(msg);
-      if (code === 'PASSWORD_CHANGE' && SV.onPasswordRequired) SV.onPasswordRequired();
-      throw new ApiError(code, msg);
-    }
-    return body.data;
   }
 
   /* ---------------------------------------------------------------------------------------------
@@ -841,7 +961,7 @@ li.pk-row.sel { background: var(--brand-t); }
   SV.prefetch = function (names) {
     (names || []).forEach(function (n, i) {
       setTimeout(function () {
-        if (!SV.state || !SV.state.user || SV.state.user.MustChangePassword) return;   // nothing to warm before the first password is set
+        if (!SV.state || !SV.state.user) return;
         const a = n === 'users' ? 'userList' : n;
         SV.read(a).catch(noop);
       }, 400 + i * 350);
@@ -3636,58 +3756,14 @@ li.pk-row.sel { background: var(--brand-t); }
 </script>
   <script>
 /* ---- js/pages-admin.js ---- */
-/* Team management (admin), Profile, and the change-password dialog. */
+/* Team management (admin, including Google sign-ins waiting to be linked) and Profile. There is
+ * no password dialog anymore: Google sign-in is the only way in, so there is nothing here for an
+ * admin to set or reset. */
 (function () {
   'use strict';
   const SV = window.SV = window.SV || {};
   const esc = SV.esc, icon = SV.icon;
   SV.pages = SV.pages || {};
-
-  function genPassword() {
-    const cs = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    const a = new Uint32Array(10); crypto.getRandomValues(a);
-    let p = ''; for (let i = 0; i < 10; i++) p += cs[a[i] % cs.length];
-    if (!/\d/.test(p)) p = p.slice(0, 9) + '7';
-    if (!/[A-Za-z]/.test(p)) p = 'k' + p.slice(1);
-    return p;
-  }
-  function pwProblem(pw, username) {
-    if (pw.length < 8) return 'Use at least 8 characters.';
-    if (!/[A-Za-z]/.test(pw) || !/\d/.test(pw)) return 'Use letters and numbers.';
-    if (username && pw.toLowerCase() === username.toLowerCase()) return 'Password cannot match the username.';
-    return '';
-  }
-
-  /* ================= change password ================= */
-  SV.openPasswordModal = function (forced) {
-    const ctl = SV.modal({
-      title: forced ? 'Set a new password' : 'Change password', size: 'sm', dismissible: !forced,
-      html: (forced ? '<p class="confirm-text">Your password was set by an administrator. Choose your own before you continue.</p>' : '') +
-        '<form id="pw-form" novalidate autocomplete="off">' +
-        SV.field.input('currentPassword', 'Current password', { type: 'password', required: true, autocomplete: 'current-password' }) +
-        SV.field.input('newPassword', 'New password', { type: 'password', required: true, autocomplete: 'new-password', hint: 'At least 8 characters, with letters and numbers.' }) +
-        SV.field.input('confirm', 'Confirm new password', { type: 'password', required: true, autocomplete: 'new-password' }) + '</form>',
-      footer: (forced ? '<button class="btn btn-ghost" id="pw-out">Sign out</button>' : '<button class="btn btn-ghost" data-close>Cancel</button>') + '<button class="btn btn-primary" id="pw-go">Update password</button>'
-    });
-    if (forced) ctl.q('#pw-out').addEventListener('click', function () { ctl.close(); SV.logout(); });
-    ctl.q('#pw-go').addEventListener('click', async function () {
-      const f = ctl.q('#pw-form'), d = SV.formData(f), err = {};
-      if (!d.currentPassword) err.currentPassword = 'Enter your current password.';
-      const prob = pwProblem(d.newPassword, SV.state.user.Username);
-      if (prob) err.newPassword = prob;
-      if (d.confirm !== d.newPassword) err.confirm = 'The passwords do not match.';
-      if (!SV.showErrors(f, err)) return;
-      const btn = ctl.q('#pw-go'); SV.busy(btn, true, 'Updating');
-      try {
-        const r = await SV.api('changePassword', { currentPassword: d.currentPassword, newPassword: d.newPassword });
-        const s = SV.session.load() || {};
-        SV.session.save({ token: r.token, expiresAt: r.expiresAt, user: r.user, settings: SV.state.settings, saved: s.saved });
-        SV.state.user = r.user;
-        ctl.close(); SV.ok('Password updated.');
-        if (forced && SV.afterPasswordChange) SV.afterPasswordChange();
-      } catch (e) { SV.fail(e); SV.busy(btn, false); }
-    });
-  };
 
   /* ================= team (admin) ================= */
   function userForm(u, done) {
@@ -3697,72 +3773,118 @@ li.pk-row.sel { background: var(--brand-t); }
       title: editing ? 'Edit ' + u.FullName : 'Add salesperson', size: 'sm',
       html: '<form id="uf" novalidate autocomplete="off">' +
         SV.field.input('FullName', 'Full name', { value: u.FullName, required: true, maxlength: 80 }) +
-        SV.field.input('Username', 'Username', { value: u.Username, required: true, maxlength: 30, disabled: editing, hint: editing ? 'Usernames cannot be changed.' : 'Lowercase letters, numbers, dot, dash or underscore.', autocomplete: 'off' }) +
         SV.field.select('Role', 'Role', [{ value: 'Sales', label: 'Salesperson' }, { value: 'Admin', label: 'Admin' }], { value: u.Role || 'Sales', disabled: self }) +
-        '<div class="grid-2">' + SV.field.input('Mobile', 'Mobile', { value: u.Mobile, type: 'tel', maxlength: 20 }) + SV.field.input('Email', 'Email', { value: u.Email, type: 'email', maxlength: 120 }) + '</div>' +
-        '<div class="field" data-field="Password"><label for="f-Password">' + (editing ? 'Reset password' : 'Password') + (editing ? '' : '<span class="req" aria-hidden="true"> *</span>') + '</label>' +
-        '<div class="inline"><input class="input" id="f-Password" name="Password" type="text" autocomplete="off" placeholder="' + (editing ? 'Leave blank to keep the current password' : 'Choose or generate') + '"><button type="button" class="btn btn-ghost" id="uf-gen">Generate</button></div>' +
-        '<p class="field-hint">' + (editing ? 'A new password makes them sign in again and choose their own.' : 'They must change it at first sign-in.') + '</p><p class="field-err" id="e-Password" hidden></p></div>' +
-        (editing ? '<label class="check"><input type="checkbox" name="Active" ' + (u.Active ? 'checked' : '') + (self ? ' disabled' : '') + '> Active (can sign in)</label>' + (self ? '<p class="field-hint">You cannot deactivate or demote your own account.</p>' : '') : '') +
+        '<div class="grid-2">' + SV.field.input('Mobile', 'Mobile', { value: u.Mobile, type: 'tel', maxlength: 20 }) + SV.field.input('Email', 'Email', { value: u.Email, type: 'email', maxlength: 120, hint: editing ? '' : 'The Google account they will sign in with. Leave this to link it from the Team page once they have signed in once.' }) + '</div>' +
+        (editing ? '<label class="check"><input type="checkbox" name="Active" ' + (u.Active ? 'checked' : '') + (self ? ' disabled' : '') + '> Active (can sign in)</label>' + (self ? '<p class="field-hint">You cannot deactivate or demote your own account.</p>' : '') : '<p class="field-hint">Creates the person\'s record. Once they sign in with Google for the first time, link it to this record from the Pending sign-ins list below.</p>') +
         '</form>',
       footer: '<button class="btn btn-ghost" data-close>Cancel</button><button class="btn btn-primary" id="uf-go">' + (editing ? 'Save changes' : 'Create user') + '</button>'
     });
-    ctl.q('#uf-gen').addEventListener('click', function () { ctl.q('#f-Password').value = genPassword(); });
     ctl.q('#uf-go').addEventListener('click', async function () {
       const f = ctl.q('#uf'), d = SV.formData(f), err = {};
       if (!d.FullName) err.FullName = 'Enter the full name.';
-      const uname = (editing ? u.Username : d.Username).toLowerCase();
-      if (!editing && !/^[a-z0-9._-]{3,30}$/.test(uname)) err.Username = 'Use 3 to 30 lowercase letters, numbers, dot, dash or underscore.';
       if (d.Mobile && !SV.isMobile(d.Mobile)) err.Mobile = 'Enter a valid mobile number.';
       if (d.Email && !SV.isEmail(d.Email)) err.Email = 'Enter a valid email address.';
-      if (!editing && !d.Password) err.Password = 'Choose or generate a password.';
-      if (d.Password) { const p = pwProblem(d.Password, uname); if (p) err.Password = p; }
       if (!SV.showErrors(f, err)) return;
       const payload = { FullName: d.FullName, Role: self ? u.Role : (d.Role || 'Sales'), Mobile: d.Mobile, Email: d.Email };
-      if (editing) { payload.UserID = u.UserID; payload.Active = self ? true : !!d.Active; } else payload.Username = uname;
-      if (d.Password) payload.Password = d.Password;
+      if (editing) { payload.UserID = u.UserID; payload.Active = self ? true : !!d.Active; }
       const btn = ctl.q('#uf-go'); SV.busy(btn, true, 'Saving');
       try {
         await SV.api('userSave', payload);
-        ctl.close();
-        if (d.Password) credentials(uname, d.FullName, d.Password, editing);
-        else SV.ok('User updated.');
-        done();
+        ctl.close(); SV.ok(editing ? 'User updated.' : 'User created.'); done();
       } catch (e) { SV.fail(e); SV.busy(btn, false); }
     });
   }
-  function credentials(username, name, password, reset) {
-    const text = 'Sign-in for ' + name + '\nUsername: ' + username + '\nPassword: ' + password;
+
+  /* ================= pending Google sign-ins (admin) ================= */
+  /** Not part of the old action surface (pending_signins is admin-only, read straight from
+   *  Supabase rather than through an SV.api action -- see 04_functions.sql's link/create/reject
+   *  RPCs for the three things an admin can do with one). */
+  async function loadPending() {
+    const { data, error } = await SV.sb().from('pending_signins').select('*').eq('status', 'pending').order('requested_at');
+    if (error) throw error;
+    return data || [];
+  }
+  function linkForm(p, users, done) {
+    const unclaimed = users.filter(function (u) { return !u.AuthLinked; });
     const ctl = SV.modal({
-      title: reset ? 'Password reset' : 'User created', size: 'sm',
-      html: '<p class="confirm-text">Share these details with ' + esc(name) + '. The password is not shown again, and they must change it at first sign-in.</p><pre class="cred">' + esc(text) + '</pre>',
-      footer: '<button class="btn btn-ghost" id="cr-copy">Copy</button><button class="btn btn-primary" data-close>Done</button>'
+      title: 'Link sign-in', size: 'sm',
+      html: '<p class="confirm-text">' + esc(p.google_email) + ' signed in with Google. Choose what this should do.</p>' +
+        '<form id="lf" novalidate>' + SV.field.select('UserID', 'Link to existing salesperson', unclaimed.map(function (u) { return { value: u.UserID, label: u.FullName + ' (' + u.Username + ')' }; }), { value: '', placeholder: unclaimed.length ? 'Choose a person' : 'No unlinked accounts' }) + '</form>' +
+        '<p class="field-hint">Or <a href="#" id="lf-new">create a new user</a> for this sign-in instead.</p>',
+      footer: '<button class="btn btn-ghost" data-close>Cancel</button><button class="btn btn-primary" id="lf-go">Link</button>'
     });
-    ctl.q('#cr-copy').addEventListener('click', async function () {
-      try { await navigator.clipboard.writeText(text); SV.ok('Copied.'); } catch (e) { SV.toast('error', 'Copy is not available here. Select the text and copy it.'); }
+    ctl.q('#lf-new').addEventListener('click', function (e) { e.preventDefault(); ctl.close(); createFromPendingForm(p, done); });
+    ctl.q('#lf-go').addEventListener('click', async function () {
+      const d = SV.formData(ctl.q('#lf'));
+      if (!d.UserID) { SV.setError(ctl.q('#lf'), 'UserID', 'Choose a person.'); return; }
+      const btn = ctl.q('#lf-go'); SV.busy(btn, true, 'Linking');
+      try { await SV.sb().rpc('link_pending_signin', { p_pending_id: p.id, p_user_id: d.UserID }); ctl.close(); SV.ok('Linked.'); done(); }
+      catch (e) { SV.fail(e); SV.busy(btn, false); }
+    });
+  }
+  function createFromPendingForm(p, done) {
+    const ctl = SV.modal({
+      title: 'Create user for ' + p.google_email, size: 'sm',
+      html: '<form id="cf" novalidate>' +
+        SV.field.input('FullName', 'Full name', { value: p.google_name || '', required: true, maxlength: 80 }) +
+        SV.field.select('Role', 'Role', [{ value: 'Sales', label: 'Salesperson' }, { value: 'Admin', label: 'Admin' }], { value: 'Sales' }) +
+        SV.field.input('Mobile', 'Mobile', { type: 'tel', maxlength: 20 }) + '</form>',
+      footer: '<button class="btn btn-ghost" data-close>Cancel</button><button class="btn btn-primary" id="cf-go">Create</button>'
+    });
+    ctl.q('#cf-go').addEventListener('click', async function () {
+      const f = ctl.q('#cf'), d = SV.formData(f), err = {};
+      if (!d.FullName) err.FullName = 'Enter the full name.';
+      if (d.Mobile && !SV.isMobile(d.Mobile)) err.Mobile = 'Enter a valid mobile number.';
+      if (!SV.showErrors(f, err)) return;
+      const btn = ctl.q('#cf-go'); SV.busy(btn, true, 'Creating');
+      try { await SV.sb().rpc('create_user_from_pending', { p_pending_id: p.id, p_full_name: d.FullName, p_role: d.Role, p_mobile: d.Mobile }); ctl.close(); SV.ok('User created and linked.'); done(); }
+      catch (e) { SV.fail(e); SV.busy(btn, false); }
+    });
+  }
+  function renderPending(root, rows, users, reload) {
+    const host = root.querySelector('#tm-pending');
+    if (!rows.length) { host.innerHTML = ''; return; }
+    host.innerHTML = '<section class="panel"><h2 class="panel-h">Pending sign-ins</h2>' +
+      '<ul class="mlist">' + rows.map(function (p) {
+        return '<li><span class="who"><span class="avatar">' + esc(SV.initials(p.google_name || p.google_email)) + '</span><span><strong>' + esc(p.google_name || p.google_email) + '</strong>' +
+          (p.google_name ? '<span class="sub">' + esc(p.google_email) + '</span>' : '') + '</span></span>' +
+          '<span class="stack-h"><button class="btn btn-ghost btn-sm" data-act="link" data-id="' + esc(p.id) + '">Link</button>' +
+          '<button class="btn btn-ghost btn-sm" data-act="reject" data-id="' + esc(p.id) + '">Reject</button></span></li>';
+      }).join('') + '</ul></section>';
+    SV.bind(host, {
+      link: function (d) { linkForm(rows.find(function (p) { return p.id === d.id; }), users, reload); },
+      reject: async function (d) {
+        if (!await SV.confirm({ title: 'Reject this sign-in?', message: 'They will not be able to use the app with this Google account unless an admin reverses this later.', confirmText: 'Reject', danger: true })) return;
+        try { await SV.sb().rpc('reject_pending_signin', { p_pending_id: d.id }); SV.ok('Rejected.'); reload(); }
+        catch (e) { SV.fail(e); }
+      }
     });
   }
 
   SV.pages.team = {
     title: 'Team', admin: true,
     async render(root) {
-      root.innerHTML = '<div class="page-head"><div><h1>Team</h1><p class="page-sub" id="tm-sub"></p></div><div class="head-actions"><button class="btn btn-primary" data-act="add">' + icon('plus') + 'Add salesperson</button></div></div><div id="tm-list">' + SV.skeleton(4) + '</div>';
-      let users, res;
+      root.innerHTML = '<div class="page-head"><div><h1>Team</h1><p class="page-sub" id="tm-sub"></p></div><div class="head-actions"><button class="btn btn-primary" data-act="add">' + icon('plus') + 'Add salesperson</button></div></div><div id="tm-pending"></div><div id="tm-list">' + SV.skeleton(4) + '</div>';
+      let users, res, pending = [];
       try { res = await SV.read('userList'); users = res.data.users; }
       catch (e) {
         root.querySelector('#tm-list').innerHTML = SV.empty({ icon: 'alert', title: 'Could not load the team', text: SV.errText(e), actionHtml: '<button class="btn btn-primary" data-act="retry">Try again</button>' });
         SV.bind(root, { retry: function () { SV.route(); } });
         return;
       }
+      try { pending = await loadPending(); } catch (e) { /* the team list is the important part; a failed pending fetch just leaves the panel empty */ }
       if (res.refreshing) res.refreshing.then(function (d) {      // shown from memory, then brought up to date
         if (root.isConnected && d && !d.__partial && JSON.stringify(d.users) !== JSON.stringify(users)) SV.route();
       }).catch(function () { /* keep what is on screen */ });
+      const reload = function () { SV.cacheClear(); SV.route(); };
+      if (!root.isConnected) return;
+      renderPending(root, pending, users, reload);
       root.querySelector('#tm-sub').textContent = users.filter(function (u) { return u.Active; }).length + ' active of ' + users.length;
       root.querySelector('#tm-list').innerHTML = SV.table({
         cols: [
-          { label: 'Name', mobileLabel: '', cls: 'col-main', render: function (u) { return '<span class="who"><span class="avatar">' + esc(SV.initials(u.FullName)) + '</span><span><strong>' + esc(u.FullName) + '</strong><span class="sub">@' + esc(u.Username) + '</span></span></span>'; } },
+          { label: 'Name', mobileLabel: '', cls: 'col-main', render: function (u) { return '<span class="who"><span class="avatar">' + esc(SV.initials(u.FullName)) + '</span><span><strong>' + esc(u.FullName) + '</strong>' + (u.AuthLinked ? '<span class="sub">' + esc(u.Email || '') + '</span>' : '<span class="sub muted">Not linked to a Google sign-in yet' + (u.Email ? ' (' + esc(u.Email) + ')' : '') + '</span>') + '</span></span>'; } },
           { label: 'Role', render: function (u) { return u.Role === 'Admin' ? '<span class="badge b-teal">Admin</span>' : 'Salesperson'; } },
-          { label: 'Contact', render: function (u) { return esc([u.Mobile, u.Email].filter(Boolean).join(', ') || '—'); } },
+          { label: 'Contact', render: function (u) { return esc(u.Mobile || '—'); } },
           { label: 'Leads', render: function (u) { return u.Leads; } },
           { label: 'Accounts', render: function (u) { return u.Accounts; } },
           { label: 'Last sign-in', render: function (u) { return u.LastLogin ? esc(SV.fmtDateTime(u.LastLogin)) : 'Never'; } },
@@ -3770,7 +3892,6 @@ li.pk-row.sel { background: var(--brand-t); }
           { label: '', mobileLabel: '', cls: 'col-act', render: function (u) { return '<button class="btn btn-ghost btn-sm" data-act="edit" data-id="' + esc(u.UserID) + '">' + icon('edit') + 'Edit</button>'; } }
         ], rows: users
       });
-      const reload = function () { SV.cacheClear(); SV.route(); };
       SV.bind(root, {
         add: function () { userForm(null, reload); },
         edit: function (d) { userForm(users.find(function (u) { return u.UserID === d.id; }), reload); }
@@ -3782,36 +3903,33 @@ li.pk-row.sel { background: var(--brand-t); }
   SV.pages.profile = {
     title: 'Profile',
     async render(root) {
-      const u = SV.state.user, S = SV.state.settings, sess = SV.session.load();
+      const u = SV.state.user, S = SV.state.settings;
       root.innerHTML = '<div class="page-head"><div><h1>Profile</h1></div></div><div class="profile-grid">' +
-        '<section class="panel"><div class="who big"><span class="avatar lg">' + esc(SV.initials(u.FullName)) + '</span><div><strong>' + esc(u.FullName) + '</strong><span class="sub">@' + esc(u.Username) + ', ' + (u.Role === 'Admin' ? 'Admin' : 'Salesperson') + '</span></div></div>' +
+        '<section class="panel"><div class="who big"><span class="avatar lg">' + esc(SV.initials(u.FullName)) + '</span><div><strong>' + esc(u.FullName) + '</strong><span class="sub">' + (u.Role === 'Admin' ? 'Admin' : 'Salesperson') + '</span></div></div>' +
         '<form id="pf" novalidate>' + SV.field.input('FullName', 'Full name', { value: u.FullName, required: true, maxlength: 80 }) +
-        '<div class="grid-2">' + SV.field.input('Mobile', 'Mobile', { value: u.Mobile, type: 'tel', maxlength: 20 }) + SV.field.input('Email', 'Email', { value: u.Email, type: 'email', maxlength: 120 }) + '</div>' +
+        '<div class="grid-2">' + SV.field.input('Mobile', 'Mobile', { value: u.Mobile, type: 'tel', maxlength: 20 }) + SV.field.input('Email', 'Email', { value: u.Email, type: 'email', maxlength: 120, disabled: true, hint: 'The Google account you sign in with. Ask an admin to change this.' }) + '</div>' +
         '<div class="form-actions"><button class="btn btn-primary" type="submit" id="pf-go">Save profile</button></div></form></section>' +
         '<section class="panel"><h2 class="panel-h">Account</h2><dl class="kv">' +
         '<div><dt>Company</dt><dd>' + esc(S.CompanyName) + '</dd></div>' +
         '<div><dt>Last sign-in</dt><dd>' + (u.LastLogin ? esc(SV.fmtDateTime(u.LastLogin)) : '—') + '</dd></div>' +
-        '<div><dt>Session ends</dt><dd>' + (sess ? esc(SV.fmtDateTime(new Date(sess.expiresAt).toISOString())) : '—') + '</dd></div>' +
         '<div><dt>Time zone</dt><dd>' + esc(S.TimeZone) + '</dd></div>' +
         '<div><dt>Check-in distance</dt><dd>Flagged beyond ' + esc(SV.fmtDistance(S.MaxCheckinDistanceM)) + (S.StrictCheckin ? ' (blocked)' : '') + '</dd></div></dl>' +
-        '<div class="stack"><button class="btn btn-ghost" data-act="pw">' + icon('lock') + 'Change password</button><button class="btn btn-ghost" data-act="out">' + icon('logout') + 'Sign out</button></div></section></div>';
+        '<div class="stack"><button class="btn btn-ghost" data-act="out">' + icon('logout') + 'Sign out</button></div></section></div>';
       root.querySelector('#pf').addEventListener('submit', async function (e) {
         e.preventDefault();
         const f = e.target, d = SV.formData(f), err = {};
         if (!d.FullName) err.FullName = 'Enter your name.';
         if (d.Mobile && !SV.isMobile(d.Mobile)) err.Mobile = 'Enter a valid mobile number.';
-        if (d.Email && !SV.isEmail(d.Email)) err.Email = 'Enter a valid email address.';
         if (!SV.showErrors(f, err)) return;
         const btn = root.querySelector('#pf-go'); SV.busy(btn, true, 'Saving');
         try {
-          const r = await SV.api('updateProfile', d);
+          const r = await SV.api('updateProfile', { FullName: d.FullName, Mobile: d.Mobile });
           SV.state.user = Object.assign({}, SV.state.user, r.user);
-          const s = SV.session.load(); if (s) { s.user = SV.state.user; SV.session.save(s); }
           SV.renderChrome(); SV.ok('Profile saved.');
         } catch (er) { SV.fail(er); }
         SV.busy(btn, false);
       });
-      SV.bind(root, { pw: function () { SV.openPasswordModal(false); }, out: function () { SV.logout(); } });
+      SV.bind(root, { out: function () { SV.logout(); } });
     }
   };
 })();
@@ -3941,19 +4059,28 @@ document.querySelectorAll("[data-brand]").forEach(function (e) { e.setAttribute(
     $('boot').hidden = true;
     document.body.classList.toggle('in-app', id === 'shell');
   }
-  function showLogin(msg) {
+  /** which: 'signin' (default, not signed in) | 'pending' (Google sign-in not yet linked to a
+   *  user) | 'rejected' (an admin declined this sign-in). Toggles the matching sub-section of the
+   *  login card -- see the three #login-* blocks in the page markup. */
+  function showLoginState(which, opts) {
+    opts = opts || {};
     SV.runLeaveHooks();
     show('view-login');
     document.title = window.APP_CONFIG.APP_NAME;
     const n = $('login-notice');
-    n.hidden = !msg; n.textContent = msg || '';
+    n.hidden = !opts.message; n.textContent = opts.message || '';
     $('cfg-warn').hidden = SV.apiConfigured();
-    $('login-go').disabled = !SV.apiConfigured();
-    $('l-password').value = '';
-    const u = $('l-username'); if (!u.value) u.focus(); else $('l-password').focus();
+    ['signin', 'pending', 'rejected'].forEach(function (s) { $('login-' + s).hidden = s !== which; });
+    if (which === 'pending') $('pending-email').textContent = opts.email || '';
+    if (which === 'rejected') $('rejected-email').textContent = opts.email || '';
   }
-  SV.logout = function (message) {
-    SV.session.clear(); SV.cacheClear(); SV.runLeaveHooks();
+  function showLogin(msg) { showLoginState('signin', { message: msg }); }
+  function showPending(email) { showLoginState('pending', { email: email }); }
+  function showRejected(email) { showLoginState('rejected', { email: email }); }
+
+  SV.logout = async function (message) {
+    try { await SV.sb().auth.signOut(); } catch (e) { /* already signed out, or offline -- either way, show the login screen */ }
+    SV.cacheClear(); SV.runLeaveHooks();
     SV.state.user = null; lastName = null;
     document.querySelectorAll('.modal-wrap').forEach(function (w) { w.remove(); });
     document.body.classList.remove('modal-open');
@@ -3966,7 +4093,6 @@ document.querySelectorAll("[data-brand]").forEach(function (e) { e.setAttribute(
     expiring = true; SV.logout(msg || 'Your session has expired. Please sign in again.');
     setTimeout(function () { expiring = false; }, 500);
   };
-  SV.onPasswordRequired = function () { if (!document.querySelector('#pw-form')) SV.openPasswordModal(true); };
 
   function enter() {
     show('shell');
@@ -3975,33 +4101,48 @@ document.querySelectorAll("[data-brand]").forEach(function (e) { e.setAttribute(
     const warm = function () {      // warm the lists the other screens need, so switching pages opens from memory
       SV.prefetch(SV.isAdmin() ? ['leadList', 'accountList', 'users'] : ['leadList', 'accountList', 'todayVisits']);
     };
-    if (SV.state.user.MustChangePassword) { SV.afterPasswordChange = function () { SV.renderChrome(); SV.route(); warm(); }; SV.openPasswordModal(true); }
-    else { SV.route(); warm(); }
+    SV.route(); warm();            // there is no password to change anymore, so no gate before this
+  }
+
+  /** The one place that turns "there is a Supabase session" into "here is what to show": asks
+   *  get_me() where that Google account stands and shows the matching screen. Used at boot, from
+   *  the pending screen's "Check again" button, and after a fresh sign-in. */
+  async function resolveSession() {
+    try {
+      const r = await SV.api('me');
+      if (r.status === 'linked') { SV.state.user = r.user; SV.state.settings = r.settings; enter(); }
+      else if (r.status === 'rejected') showRejected(r.email);
+      else showPending(r.email);
+      return r;
+    } catch (e) {
+      SV.state.user = null;
+      $('boot').hidden = false;
+      $('boot').innerHTML = '<div class="boot-msg"><p>' + esc(e.message) + '</p><button class="btn btn-primary" id="boot-retry">Try again</button></div>';
+      $('boot-retry').addEventListener('click', function () { location.reload(); });
+      throw e;
+    }
   }
 
   function wireLogin() {
-    const form = $('login-form');
-    $('l-toggle').addEventListener('click', function () {
-      const p = $('l-password'), show = p.type === 'password';
-      p.type = show ? 'text' : 'password';
-      this.textContent = show ? 'Hide' : 'Show';
-      this.setAttribute('aria-pressed', String(show));
-    });
-    form.addEventListener('submit', async function (e) {
-      e.preventDefault();
-      const u = $('l-username').value.trim(), p = $('l-password').value;
-      const errs = {}; if (!u) errs.username = 'Enter your username.'; if (!p) errs.password = 'Enter your password.';
-      SV.clearErrors(form); Object.keys(errs).forEach(function (k) { SV.setError(form, k, errs[k]); });
-      const nt = $('login-notice'); nt.hidden = true;
-      if (Object.keys(errs).length) { form.querySelector('#l-' + Object.keys(errs)[0]).focus(); return; }
-      const btn = $('login-go'); SV.busy(btn, true, 'Signing in');
+    $('login-google').addEventListener('click', async function () {
+      const btn = this; SV.busy(btn, true, 'Opening Google sign-in');
       try {
-        const r = await SV.api('login', { username: u, password: p });
-        SV.session.save({ token: r.token, expiresAt: r.expiresAt, user: r.user, settings: r.settings });
-        SV.state.user = r.user; SV.state.settings = r.settings;
-        enter();
-      } catch (er) { nt.hidden = false; nt.textContent = er.message; $('l-password').value = ''; $('l-password').focus(); }
+        // Redirects the whole page to Google and back; there is nothing more to do in this handler
+        // on success -- boot() picks the session up again once the browser returns here.
+        const { error } = await SV.sb().auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname } });
+        if (error) throw error;
+      } catch (e) {
+        SV.busy(btn, false);
+        const n = $('login-notice'); n.hidden = false; n.textContent = SV.errText(e);
+      }
+    });
+    $('login-recheck').addEventListener('click', async function () {
+      const btn = this; SV.busy(btn, true, 'Checking');
+      try { await resolveSession(); } catch (e) { /* resolveSession already put its own message on screen */ }
       SV.busy(btn, false);
+    });
+    ['login-signout-pending', 'login-signout-rejected'].forEach(function (id) {
+      $(id).addEventListener('click', function () { SV.logout(); });
     });
   }
 
@@ -4010,7 +4151,7 @@ document.querySelectorAll("[data-brand]").forEach(function (e) { e.setAttribute(
     const warm = function (e) {
       const a = e.target.closest && e.target.closest('[data-nav]');
       const act = a && NAV_DATA[a.dataset.nav];
-      if (act && SV.state.user && !SV.state.user.MustChangePassword) SV.read(act, undefined, { ttl: [10000, 600000] }).catch(function () { /* quiet */ });
+      if (act && SV.state.user) SV.read(act, undefined, { ttl: [10000, 600000] }).catch(function () { /* quiet */ });
     };
     document.addEventListener('pointerover', warm);
     document.addEventListener('focusin', warm);
@@ -4020,8 +4161,10 @@ document.querySelectorAll("[data-brand]").forEach(function (e) { e.setAttribute(
       if (a.dataset.act === 'logout') { SV.logout(); }
       else if (a.dataset.act === 'more') { openMore(); }
     });
-    document.addEventListener('visibilitychange', function () {
-      if (document.visibilityState === 'visible' && SV.state.user && !SV.session.load()) SV.onSessionExpired('Your session has ended. Please sign in again.');
+    document.addEventListener('visibilitychange', async function () {
+      if (document.visibilityState !== 'visible' || !SV.state.user) return;
+      const s = await SV.session.get();
+      if (!s) SV.onSessionExpired('Your session has ended. Please sign in again.');
     });
   }
 
@@ -4029,21 +4172,16 @@ document.querySelectorAll("[data-brand]").forEach(function (e) { e.setAttribute(
     document.title = window.APP_CONFIG.APP_NAME;
     $('login-app').textContent = window.APP_CONFIG.APP_NAME;
     wireLogin(); wireGlobal();
-    const s = SV.session.load();
-    if (!SV.apiConfigured() || !s) { showLogin(); return; }
-    SV.state.user = s.user; SV.state.settings = s.settings;
-    try {
-      const r = await SV.api('me');
-      SV.state.user = r.user; SV.state.settings = r.settings;
-      SV.session.save({ token: s.token, expiresAt: s.expiresAt, user: r.user, settings: r.settings });
-      enter();
-    } catch (e) {
-      if (e.code === 'AUTH') return;                        // onSessionExpired already showed the login page
-      SV.state.user = null;
-      $('boot').hidden = false;
-      $('boot').innerHTML = '<div class="boot-msg"><p>' + esc(e.message) + '</p><button class="btn btn-primary" id="boot-retry">Try again</button></div>';
-      $('boot-retry').addEventListener('click', function () { location.reload(); });
-    }
+    if (!SV.apiConfigured()) { showLogin(); return; }
+    // Supabase's own onAuthStateChange is the single source of truth for "is anyone signed in":
+    // it fires once immediately with whatever session is already stored (including one just
+    // restored from a Google-sign-in redirect back to this page), and again on every later
+    // sign-in / sign-out, so there is no separate polling or manual session check needed here.
+    SV.sb().auth.onAuthStateChange(function (event, session) {
+      if (session) { if (!SV.state.user) resolveSession().catch(function () { /* resolveSession already handled it */ }); }
+      else if (SV.state.user) SV.onSessionExpired('Your session has ended. Please sign in again.');
+      else showLogin();
+    });
   }
   document.addEventListener('DOMContentLoaded', boot);
 })();
