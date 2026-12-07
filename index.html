@@ -168,6 +168,19 @@ select.input { padding-right: 8px; }
 .callout { display: flex; gap: 10px; align-items: center; background: #fff4e5; border: 1px solid #f3d1a2; color: #6b3d00; border-radius: var(--r-m); padding: 10px 14px; margin: 0 0 16px; font-size: 14px; }
 .callout > span { flex: 1; }
 .callout .ic { color: var(--signal); }
+.lq-fix { border: 1px solid #f3d1a2; background: #fffaf2; border-radius: var(--r-m); padding: 12px 14px; margin: 0 0 12px; display: grid; gap: 8px; }
+.lq-fix textarea, .lq-act input { width: 100%; border: 1px solid var(--line, #d9dee3); border-radius: 8px; padding: 8px 10px; font: inherit; }
+.lq-fix .btn { justify-self: start; }
+.lq-status { display: flex; gap: 8px; align-items: flex-start; margin: 0; font-size: 13px; }
+.lq-status.s-wait { color: #6b3d00; } .lq-status.s-ok { color: #0b6b3a; } .lq-status.s-no { color: #9b1c1c; }
+.lq-warn { color: #9b1c1c; margin: 0; }
+.lq-card { border: 1px solid var(--line, #d9dee3); border-radius: var(--r-m); padding: 12px 14px; margin: 12px 0; display: grid; gap: 8px; }
+.lq-card header { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.lq-card p { margin: 0; }
+.lq-note { font-style: italic; }
+.lq-act { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.lq-act input { flex: 1 1 200px; width: auto; }
+
 #cfg-warn { margin-bottom: 16px; }
 
 /* ---------- shell ---------- */
@@ -1106,6 +1119,11 @@ body.is-viewer .plan-grid { grid-template-columns: 1fr; }
     accountSave: function (p) { return rpc('save_account', { p: p }); },
     leadConvert: function (p) { return rpc('convert_lead', { p_lead_id: p.LeadID }); },
     // Salesperson confirms a customer's full address on site, right after the first check-in saved its location.
+    locReqCreate: function (p) { return rpc('request_location_update', { p_entity_type: p.EntityType, p_entity_id: p.EntityID, p_lat: p.lat, p_lng: p.lng, p_accuracy: p.accuracy, p_address: p.address || null, p_note: p.note || null }); },
+    locReqList: function (p) { return rpc('location_requests_list', { p_status: (p && p.status !== undefined) ? p.status : 'Pending' }); },
+    locReqGet: function (p) { return rpc('customer_location_request', { p_entity_type: p.EntityType, p_entity_id: p.EntityID }); },
+    locReqResolve: function (p) { return rpc('resolve_location_request', { p_id: p.id, p_action: p.action, p_note: p.note || null }); },
+    locReset: function (p) { return rpc('reset_customer_location', { p_entity_type: p.EntityType, p_entity_id: p.EntityID, p_reason: p.reason || null }); },
     customerAddress: function (p) { return rpc('confirm_customer_address', { p_entity_type: p.EntityType, p_entity_id: p.EntityID, p_address: p.Address, p_city: p.City || null }); },
     assign: function (p) { return rpc('assign_customers', { p_entity_type: p.entityType, p_ids: p.ids, p_user_id: p.userId }); },
     customerDelete: function (p) { return rpc('delete_customers', { p_entity_type: p.entityType, p_ids: p.ids }); },
@@ -1932,7 +1950,7 @@ body.is-viewer .plan-grid { grid-template-columns: 1fr; }
       const ctl = SV.modal({
         title: 'Check in', size: 'lg',
         html: '<div class="ci-head"><strong>' + esc(c.Name || v.CustomerName) + '</strong><span class="muted">' + esc([c.Address, c.City].filter(Boolean).join(', ')) + '</span></div>' +
-          '<div id="ci-state" class="ci-state"></div>' +
+          '<div id="ci-state" class="ci-state"></div><div id="ci-fix"></div>' +
           '<div id="ci-map" class="map-box map-box-md"></div>' +
           '<p class="map-legend"><span><i style="background:' + SV.maps.COLORS.planned + '"></i>Customer</span><span><i style="background:' + SV.maps.COLORS.me + '"></i>You</span></p>' +
           '<p class="small muted">Your address: <span id="ci-addr">Waiting for location</span></p>',
@@ -1966,6 +1984,8 @@ body.is-viewer .plan-grid { grid-template-columns: 1fr; }
         $('#ci-state').innerHTML = icon(ic) + '<div><strong>' + esc(title) + '</strong><p>' + esc(text) + '</p><p class="small muted">GPS accuracy about ' + esc(Math.round(pos.accuracy)) + ' m</p></div>';
         $('#ci-retry').disabled = false;
         $('#ci-go').disabled = !!(strict && dist != null && dist > max);
+        if (SV.locReq && !SV.isAdmin() && !SV.isViewer()) SV.locReq.fixBox($('#ci-fix'), { v: v, pos: pos, far: !!(hasC && dist > max), capMax: capMax, address: function () { return address; }, retry: locate, ctl: ctl });
+        else if ($('#ci-fix')) $('#ci-fix').innerHTML = '';
 
         const markers = [];
         if (hasC) markers.push({ lat: c.Lat, lng: c.Lng, title: c.Name, label: 'C', color: SV.maps.COLORS.planned });
@@ -2648,13 +2668,14 @@ body.is-viewer .plan-grid { grid-template-columns: 1fr; }
       kv('Added', esc(SV.fmtDate(SV.isoDate(c.CreatedAt)))) +
       '</dl></div><div>' +
       '<div id="cd-map" class="map-box map-box-sm"></div>' +
-      (c.Lat == null ? '<p class="small muted">No map location yet. It is saved from the salesperson\'s GPS at the first visit' + (canEdit ? ', or edit this record and pin it now.' : '.') + '</p>' : c.LocationSource === 'Visit' ? '<p class="small muted">Location verified from the first visit.</p>' : '') +
+      (c.Lat == null ? '<p class="small muted">No map location yet. It is saved from the salesperson\'s GPS at the first visit' + (canEdit ? ', or edit this record and pin it now.' : '.') + '</p>' : c.LocationSource === 'Visit' ? '<p class="small muted">Location verified from the first visit.</p>' : c.LocationSource === 'Admin approved' ? '<p class="small muted">Location corrected by the admin from the salesperson\'s GPS.</p>' : '') +
       '</div></div>' +
       '<h4 class="sub-h">Recent visits</h4>' +
       (visits ? '<ul class="vh-list">' + visits + '</ul>' : '<p class="muted">No visits yet.</p>');
     const foot = document.createElement('footer'); foot.className = 'modal-foot';
     foot.innerHTML =
       (c.Lat != null ? '<a class="btn btn-ghost" href="' + esc(SV.maps.navUrl(c.Lat, c.Lng)) + '" target="_blank" rel="noopener">' + icon('navigate') + 'Navigate</a>' : '') +
+      (admin && !SV.isViewer() && c.Lat != null ? '<button class="btn btn-ghost" data-resetloc title="Clear the saved map location so the next check-in captures a fresh one">' + icon('locate') + 'Reset location</button>' : '') +
       (admin && isLead ? '<button class="btn btn-ghost" data-convert>Convert to account</button>' : '') +
       (canEdit ? '<button class="btn btn-ghost" data-edit>' + icon('edit') + 'Edit</button>' : '') +
       (SV.isViewer() ? '' : '<button class="btn btn-primary" data-plan>' + icon('calendar') + 'Plan visit</button>');
@@ -2665,6 +2686,11 @@ body.is-viewer .plan-grid { grid-template-columns: 1fr; }
     if (planBtn) planBtn.addEventListener('click', function () { ctl.close(); SV.go('plan', isLead ? { lead: id } : { account: id }); });
     const edit = foot.querySelector('[data-edit]');
     if (edit) edit.addEventListener('click', function () { ctl.close(); openForm(type, c, done); });
+    const rl = foot.querySelector('[data-resetloc]');
+    if (rl) rl.addEventListener('click', async function () {
+      if (!(await SV.confirm({ title: 'Reset the saved location?', message: 'The map location of ' + c.Company + ' is cleared. At the next check-in, the salesperson\'s GPS (if accurate to ' + ((SV.state.settings && SV.state.settings.CaptureMaxAccuracyM) || 100) + ' m) is saved as the new location, so ask them to check in only when they are at the customer. Nothing else changes.', confirmText: 'Reset location' }))) return;
+      try { await SV.api('locReset', { EntityType: type, EntityID: id, reason: 'Reset from customer page' }); SV.cacheClear(); ctl.close(); SV.ok('Location cleared. The next check-in saves a fresh one.'); if (done) done(); } catch (e) { SV.fail(e); }
+    });
     const conv = foot.querySelector('[data-convert]');
     if (conv) conv.addEventListener('click', async function () {
       if (!(await SV.confirm({ title: 'Convert to account?', message: c.Company + ' becomes an account with the same details and owner. The lead is marked Won.', confirmText: 'Convert' }))) return;
@@ -4065,6 +4091,7 @@ body.is-viewer .plan-grid { grid-template-columns: 1fr; }
         html += '<section class="panel dayline"><div class="panel-head"><h2 class="panel-h">' + (admin ? 'Team visits today' : 'Your day') + '</h2><span class="muted">' +
           (c.todayTotal ? c.todayCompleted + ' of ' + c.todayTotal + ' done' : 'Nothing planned yet') + '</span></div>' + SV.visits.dayBar(d.todayVisits) +
           (c.todayTotal ? '' : '<p class="muted small">Plan a visit and it will appear here.</p>') + '</section>';
+        if (admin) html += '<div id="lq-slot"></div>';
         html += '<div class="ledger">' + fig(c.todayTotal, 'Today', 'today') + fig(c.pending, 'Pending', 'today', c.pending ? 'warn' : '') + fig(c.upcoming, 'Upcoming', 'plan') +
           fig(c.completedMonth, 'Completed this month', 'history') + fig(c.leads, 'Leads', 'leads') + fig(c.accounts, 'Accounts', 'accounts') + '</div>';
 
@@ -4108,6 +4135,7 @@ body.is-viewer .plan-grid { grid-template-columns: 1fr; }
           html += '<section class="panel"><div class="panel-head"><h2 class="panel-h">Check-ins today</h2><span class="muted small">' + d.todayCheckins.length + ' recorded</span></div><div id="db-map" class="map-box map-box-md"></div></section>';
         }
         body.innerHTML = html;
+        if (admin && SV.locReq) SV.locReq.fill(body.querySelector('#lq-slot'));
         if (admin) {
           const mk = d.todayCheckins.filter(function (l) { return l.CheckInLat != null; }).map(function (l) {
             const cl = SV.flagColor(l.CheckInFlag);
@@ -4134,6 +4162,102 @@ body.is-viewer .plan-grid { grid-template-columns: 1fr; }
       if (res.refreshing) res.refreshing.then(function (n) {      // shown from memory first, then brought up to date
         if (root.isConnected && n && !n.__partial && JSON.stringify(n) !== JSON.stringify(res.data)) paint(n);
       }).catch(function () { /* keep what is on screen */ });
+    }
+  };
+})();
+</script>
+  <script>
+/* ---- js/location-requests.js ---- */
+/* "The saved map location is wrong" requests.
+ * Salesperson, standing at the customer: sends his GPS to the admin from the check-in screen.
+ * Admin: sees the waiting requests on the dashboard, approves (pin moves) or rejects. */
+(function () {
+  'use strict';
+  const SV = window.SV = window.SV || {};
+  const esc = SV.esc, icon = SV.icon;
+
+  function ago(iso) { try { return SV.fmtDateTime(iso); } catch (e) { return ''; } }
+
+  const LQ = SV.locReq = {
+    /* ---- salesperson side ---- */
+    fixBox: async function (el, o) {
+      if (!el) return;
+      const v = o.v, pos = o.pos;
+      if (!o.far) { el.innerHTML = ''; return; }
+      const vague = pos.accuracy != null && pos.accuracy > o.capMax;
+      let st = null;
+      try { st = await SV.api('locReqGet', { EntityType: v.EntityType, EntityID: v.EntityID }); } catch (e) { st = null; }
+      if (o.ctl.closed || !el.isConnected) return;
+      let status = '';
+      if (st && st.Status === 'Pending') status = '<p class="lq-status s-wait">' + icon('check') + 'Request sent on ' + esc(ago(st.RequestedAt)) + '. Waiting for the admin. You can send it again with a fresh location.</p>';
+      else if (st && st.Status === 'Approved' && st.ResolvedAt && (Date.now() - Date.parse(st.ResolvedAt)) < 12 * 3600 * 1000) { SV.cacheClear(); status = '<p class="lq-status s-ok">' + icon('check') + 'The admin updated this location' + (st.AdminNote ? ': ' + esc(st.AdminNote) : '') + '. Close this screen, reload the app and check in again.</p>'; }
+      else if (st && st.Status === 'Rejected' && st.ResolvedAt && (Date.now() - Date.parse(st.ResolvedAt)) < 12 * 3600 * 1000) status = '<p class="lq-status s-no">' + icon('alert') + 'The admin did not change the location' + (st.AdminNote ? ': ' + esc(st.AdminNote) : '') + '.</p>';
+      el.innerHTML = '<div class="lq-fix"><strong>Are you at the customer and the pin is wrong?</strong>' +
+        '<p class="small muted">Ask your admin to replace the saved location with where you are standing now. Check-in opens as soon as it is approved.</p>' + status +
+        '<textarea id="lq-note" rows="2" maxlength="300" placeholder="Note for the admin (optional), e.g. shop is behind the main road"></textarea>' +
+        (vague ? '<p class="small lq-warn">Your GPS accuracy is about ' + Math.round(pos.accuracy) + ' m. Move to open sky and tap Refresh location first.</p>' : '') +
+        '<button class="btn btn-ghost" id="lq-send"' + (vague ? ' disabled' : '') + '>' + icon('pin') + (st && st.Status === 'Pending' ? 'Send again' : 'Ask admin to correct location') + '</button></div>';
+      el.querySelector('#lq-send').addEventListener('click', async function () {
+        const btn = this; SV.busy(btn, true, 'Sending');
+        try {
+          await SV.api('locReqCreate', { EntityType: v.EntityType, EntityID: v.EntityID, lat: pos.lat, lng: pos.lng, accuracy: pos.accuracy, address: o.address ? o.address() : '', note: (el.querySelector('#lq-note').value || '').trim() });
+          SV.ok('Request sent to the admin.');
+          LQ.fixBox(el, o);
+        } catch (e) { SV.fail(e); SV.busy(btn, false); }
+      });
+    },
+
+    /* ---- admin side ---- */
+    fill: async function (slot) {
+      if (!slot) return;
+      let list;
+      try { list = await SV.api('locReqList', { status: 'Pending' }); } catch (e) { return; }
+      if (!slot.isConnected || !Array.isArray(list) || !list.length) { if (slot.isConnected) slot.innerHTML = ''; return; }
+      slot.innerHTML = '<div class="callout">' + icon('pin') + '<span><b>' + list.length + ' location correction' + (list.length > 1 ? 's' : '') + '</b> waiting. A salesperson is at the customer, but the saved map pin is wrong.</span>' +
+        '<button class="btn btn-primary btn-sm" data-lq-open>Review</button></div>';
+      slot.querySelector('[data-lq-open]').addEventListener('click', function () { LQ.review(function () { SV.cacheClear(); SV.route(); }); });
+    },
+
+    review: async function (done) {
+      const ctl = SV.modal({ title: 'Location corrections', size: 'lg', html: SV.skeleton(3) });
+      let list;
+      try { list = await SV.api('locReqList', { status: 'Pending' }); } catch (e) { ctl.close(); SV.fail(e); return; }
+      if (ctl.closed) return;
+      const canAct = SV.isAdmin() && !SV.isViewer();
+      if (!list.length) { ctl.body.innerHTML = '<p class="muted pad">Nothing waiting.</p>'; return; }
+      ctl.body.innerHTML = '<p class="small muted">Approve moves the customer\'s map pin to the salesperson\'s GPS at that moment. Reject leaves it as it is. Use the map to judge which place is right.</p>' +
+        list.map(function (r) {
+          return '<article class="lq-card" data-id="' + esc(r.RequestID) + '">' +
+            '<header><div><strong>' + esc(r.CustomerName) + '</strong><span class="muted small"> ' + esc(r.EntityType) + '</span></div><span class="muted small">' + esc(r.RequestedByName || '') + ', ' + esc(ago(r.RequestedAt)) + '</span></header>' +
+            '<p class="small">Saved pin is <b>' + esc(SV.fmtDistance(r.DistanceM)) + '</b> from where the salesperson is (GPS accuracy about ' + esc(Math.round(r.ReqAccuracyM || 0)) + ' m).</p>' +
+            (r.ReqAddress ? '<p class="small muted">Salesperson\'s address: ' + esc(r.ReqAddress) + '</p>' : '') +
+            (r.Note ? '<p class="small lq-note">“' + esc(r.Note) + '”</p>' : '') +
+            '<div class="lq-map map-box map-box-sm" id="lqm-' + esc(r.RequestID) + '"></div>' +
+            '<p class="map-legend"><span><i style="background:' + SV.maps.COLORS.planned + '"></i>Saved pin</span><span><i style="background:' + SV.maps.COLORS.me + '"></i>Salesperson now</span></p>' +
+            (canAct ? '<div class="lq-act"><input type="text" maxlength="300" placeholder="Note for the salesperson (optional)" data-note>' +
+              '<button class="btn btn-ghost btn-sm" data-act="reject">Reject</button><button class="btn btn-primary btn-sm" data-act="approve">' + icon('check') + 'Approve, move pin</button></div>' : '') +
+            '</article>';
+        }).join('');
+      list.forEach(function (r) {
+        const box = ctl.q('#lqm-' + r.RequestID);
+        if (!box) return;
+        const mk = [{ lat: r.ReqLat, lng: r.ReqLng, title: 'Salesperson now', label: 'Y', color: SV.maps.COLORS.me }];
+        if (r.OldLat != null) mk.unshift({ lat: r.OldLat, lng: r.OldLng, title: 'Saved pin', label: 'C', color: SV.maps.COLORS.planned });
+        SV.maps.show(box, { markers: mk, path: r.OldLat != null ? [{ lat: r.OldLat, lng: r.OldLng }, { lat: r.ReqLat, lng: r.ReqLng }] : null });
+      });
+      ctl.body.addEventListener('click', async function (e) {
+        const b = e.target.closest('[data-act]'); if (!b) return;
+        const card = b.closest('.lq-card'), id = card.dataset.id, act = b.dataset.act;
+        const note = (card.querySelector('[data-note]') || {}).value || '';
+        if (act === 'approve' && !(await SV.confirm({ title: 'Move the pin?', message: 'The saved location of this customer becomes the salesperson\'s GPS position. Future check-ins are checked against it.', confirmText: 'Approve' }))) return;
+        SV.busy(b, true, act === 'approve' ? 'Approving' : 'Rejecting');
+        try {
+          await SV.api('locReqResolve', { id: id, action: act, note: note });
+          card.remove(); SV.ok(act === 'approve' ? 'Location updated.' : 'Request rejected.');
+          if (!ctl.q('.lq-card')) { ctl.close(); }
+          if (done) done();
+        } catch (er) { SV.fail(er); SV.busy(b, false); }
+      });
     }
   };
 })();
