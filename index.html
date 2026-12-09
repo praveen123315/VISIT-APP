@@ -1054,6 +1054,7 @@ body.is-viewer .plan-grid { grid-template-columns: 1fr; }
       // so no screen can show information from before the change.
       if (write && SV.cacheClear) SV.cacheClear();
     }
+    if (write && /^(checkIn|checkOut|punchOut)$/.test(action) && SV.alerts) setTimeout(SV.alerts.visitTick, 600);
     return normalize(action, data);
   };
 
@@ -1121,6 +1122,8 @@ body.is-viewer .plan-grid { grid-template-columns: 1fr; }
     // Salesperson confirms a customer's full address on site, right after the first check-in saved its location.
     locReqCreate: function (p) { return rpc('request_location_update', { p_entity_type: p.EntityType, p_entity_id: p.EntityID, p_lat: p.lat, p_lng: p.lng, p_accuracy: p.accuracy, p_address: p.address || null, p_note: p.note || null }); },
     locReqList: function (p) { return rpc('location_requests_list', { p_status: (p && p.status !== undefined) ? p.status : 'Pending' }); },
+    // The caller's own visit that is still open (not checked out); drives the check-out reminder.
+    openCheckinGet: function () { return rpc('my_open_checkin'); },
     locReqGet: function (p) { return rpc('customer_location_request', { p_entity_type: p.EntityType, p_entity_id: p.EntityID }); },
     locReqResolve: function (p) { return rpc('resolve_location_request', { p_id: p.id, p_action: p.action, p_note: p.note || null }); },
     locReset: function (p) { return rpc('reset_customer_location', { p_entity_type: p.EntityType, p_entity_id: p.EntityID, p_reason: p.reason || null }); },
@@ -4706,6 +4709,145 @@ document.querySelectorAll("[data-brand]").forEach(function (e) { e.setAttribute(
     });
   }
   document.addEventListener('DOMContentLoaded', boot);
+})();
+</script>
+<script>
+/* ---- js/alerts.js ---- */
+/* Reminders and alerts, only while the app is open in a browser tab (a service worker, sw.js, lets the phone show them
+ * as real notifications even when the tab is in the background).
+ *  - Salesperson: first reminder 20 minutes after check-in, then one every 10 minutes until they check out.
+ *  - Admin: a beep, a notification and a banner when a salesperson asks for a location correction. */
+(function () {
+  'use strict';
+  const SV = window.SV = window.SV || {};
+  const esc = SV.esc;
+  const FIRST_MIN = 20, EVERY_MIN = 10, VISIT_POLL_MS = 60000, ADMIN_POLL_MS = 30000;
+  const store = {
+    get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } },
+    del: function (k) { try { localStorage.removeItem(k); } catch (e) { /* private mode */ } }
+  };
+
+  /* ---- sound: a short triple beep (needs one tap or key press on the page first, which every sign-in gives) ---- */
+  let ac = null;
+  function audio() {
+    try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); } catch (e) { ac = null; }
+    return ac;
+  }
+  ['pointerdown', 'keydown', 'touchstart'].forEach(function (ev) { document.addEventListener(ev, audio, { once: true, passive: true }); });
+  SV.beep = function (times) {
+    const a = audio(); if (!a) return;
+    try {
+      for (let i = 0; i < (times || 3); i++) {
+        const o = a.createOscillator(), g = a.createGain(), t = a.currentTime + i * 0.38;
+        o.type = 'sine'; o.frequency.value = i % 2 ? 988 : 784;
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.35, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+        o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + 0.3);
+      }
+    } catch (e) { /* no sound is fine */ }
+    try { if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 300]); } catch (e) { /* not supported */ }
+  };
+
+  /* ---- service worker + system notifications ---- */
+  let swReg = null;
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').then(function (r) { swReg = r; }).catch(function () { /* sw.js not reachable: in-app alerts still work */ });
+  }
+  function canNotify() { return typeof Notification !== 'undefined' && Notification.permission === 'granted' && !!swReg; }
+  function sysNotify(title, body, tag) {
+    if (!canNotify()) return;
+    try { swReg.showNotification(title, { body: body, tag: tag, renotify: true, vibrate: [200, 100, 200, 100, 300], data: { url: location.pathname + '#/dashboard' } }); } catch (e) { /* ignore */ }
+  }
+
+  /* ---- one floating bar for everything ---- */
+  const css = document.createElement('style');
+  css.textContent = '#al-bar{position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:9000;display:flex;flex-direction:column;gap:8px;max-width:520px;margin:0 auto}' +
+    '.al-item{display:flex;align-items:center;gap:10px;background:#0f3d4a;color:#fff;border-radius:12px;padding:10px 12px;box-shadow:0 6px 22px rgba(0,0,0,.28);font-size:14px;line-height:1.35}' +
+    '.al-item.al-warn{background:#9a4b00}.al-item span{flex:1}.al-item button{border:0;border-radius:8px;padding:8px 12px;font-weight:600;font-size:13px;cursor:pointer}' +
+    '.al-go{background:#fff;color:#0f3d4a}.al-x{background:transparent;color:#fff;font-size:18px;padding:4px 8px!important}';
+  document.head.appendChild(css);
+  function bar() {
+    let b = document.getElementById('al-bar');
+    if (!b) { b = document.createElement('div'); b.id = 'al-bar'; b.setAttribute('role', 'status'); document.body.appendChild(b); }
+    return b;
+  }
+  function show(id, html, warn, onGo) {
+    const b = bar(); let it = b.querySelector('[data-al="' + id + '"]');
+    if (it) it.remove();
+    it = document.createElement('div'); it.className = 'al-item' + (warn ? ' al-warn' : ''); it.setAttribute('data-al', id);
+    it.innerHTML = '<span>' + html + '</span>' + (onGo ? '<button class="al-go" type="button">' + onGo.label + '</button>' : '') + '<button class="al-x" type="button" aria-label="Dismiss">&times;</button>';
+    if (onGo) it.querySelector('.al-go').addEventListener('click', function () { it.remove(); onGo.fn(); });
+    it.querySelector('.al-x').addEventListener('click', function () { it.remove(); if (onGo && onGo.onDismiss) onGo.onDismiss(); });
+    b.appendChild(it);
+  }
+  function hide(id) { const it = document.querySelector('#al-bar [data-al="' + id + '"]'); if (it) it.remove(); }
+
+  /* ---- one-time "turn on notifications" ask (needs a tap) ---- */
+  function askPermission() {
+    if (typeof Notification === 'undefined' || Notification.permission !== 'default' || store.get('svAlertAsk') === 'no' || !SV.state || !SV.state.user || SV.isViewer()) return;
+    if (document.querySelector('#al-bar [data-al="ask"]')) return;
+    show('ask', SV.isAdmin() ? 'Turn on notifications to get an alert when a salesperson asks for a location correction.' : 'Turn on notifications to get a reminder when you forget to check out.', false,
+      { label: 'Turn on', fn: function () { Notification.requestPermission().then(function () { audio(); }); }, onDismiss: function () { store.set('svAlertAsk', 'no'); } });
+  }
+
+  /* ---- salesperson: check-out reminder ---- */
+  function fmtMin(m) { return m < 60 ? Math.round(m) + ' min' : Math.floor(m / 60) + ' h ' + Math.round(m % 60) + ' min'; }
+  function goVisits() { location.hash = '#/dashboard'; if (SV.route) SV.route(); }
+  let visitBusy = false;
+  async function visitTick() {
+    if (visitBusy || !SV.state || !SV.state.user || SV.isAdmin() || SV.isViewer()) return;
+    visitBusy = true;
+    try {
+      const open = await SV.api('openCheckinGet');
+      if (!open || !open.LogID) { hide('visit'); return; }
+      const mins = (Date.now() - Date.parse(open.CheckInTime)) / 60000;
+      if (!(mins >= FIRST_MIN)) return;
+      const slot = Math.floor((mins - FIRST_MIN) / EVERY_MIN) + 1;
+      const key = 'svRemind:' + open.LogID;
+      if (slot <= (parseInt(store.get(key), 10) || 0)) return;
+      store.set(key, String(slot));
+      const msg = 'You checked in at ' + (open.CustomerName || 'a customer') + ' ' + fmtMin(mins) + ' ago. Please check out when the visit is done.';
+      show('visit', esc(msg), true, { label: 'Check out', fn: goVisits });
+      if (document.visibilityState === 'visible') SV.beep(3); else sysNotify('Check-out reminder', msg, 'checkout-' + open.LogID);
+    } catch (e) { /* offline or signed out: try again next minute */ }
+    finally { visitBusy = false; }
+  }
+
+  /* ---- admin: new location-correction requests ---- */
+  let adminBusy = false, baseTitle = null;
+  async function adminTick() {
+    if (adminBusy || !SV.state || !SV.state.user || !SV.isAdmin()) return;
+    adminBusy = true;
+    try {
+      const list = await SV.api('locReqList', { status: 'Pending' });
+      if (!Array.isArray(list)) return;
+      if (baseTitle === null) baseTitle = document.title.replace(/^\(\d+\)\s*/, '');
+      document.title = (list.length ? '(' + list.length + ') ' : '') + baseTitle;
+      const ids = list.map(function (r) { return r.RequestID; });
+      const seenRaw = store.get('svSeenLocReq');
+      let seen = [];
+      try { seen = seenRaw ? JSON.parse(seenRaw) : null; } catch (e) { seen = null; }
+      if (seen === null) { store.set('svSeenLocReq', JSON.stringify(ids)); return; }     // first run on this device: do not announce old ones
+      const fresh = list.filter(function (r) { return seen.indexOf(r.RequestID) < 0; });
+      store.set('svSeenLocReq', JSON.stringify(ids));
+      if (!fresh.length) { if (!list.length) hide('loc'); return; }
+      const who = fresh.map(function (r) { return (r.RequestedByName || 'A salesperson') + (r.CustomerName ? ' (' + r.CustomerName + ')' : ''); }).slice(0, 3).join(', ');
+      const msg = fresh.length + ' new location correction request' + (fresh.length > 1 ? 's' : '') + ' from ' + who + '.';
+      show('loc', esc(msg), true, { label: 'Review', fn: function () { if (SV.locReq && SV.locReq.review) SV.locReq.review(function () { SV.cacheClear(); SV.route(); }); else goVisits(); } });
+      if (document.visibilityState === 'visible') SV.beep(4); else sysNotify('Location correction request', msg, 'locreq');
+    } catch (e) { /* try again soon */ }
+    finally { adminBusy = false; }
+  }
+
+  function tick() { askPermission(); visitTick(); adminTick(); }
+  setInterval(function () { visitTick(); }, VISIT_POLL_MS);
+  setInterval(function () { adminTick(); }, ADMIN_POLL_MS);
+  setInterval(askPermission, 15000);
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') tick(); });
+  window.addEventListener('focus', tick);
+  window.addEventListener('online', tick);
+  setTimeout(tick, 4000);
+  SV.alerts = { tick: tick, visitTick: visitTick };       // visitTick is also run right after a check-in/out so the bar clears at once
 })();
 </script>
 <script>
