@@ -1142,6 +1142,7 @@ body.is-viewer .plan-grid { grid-template-columns: 1fr; }
     visitSave: function (p) { return rpc('plan_visit', { p: p }); },
     visitSaveMany: function (p) { return rpc('plan_visits_many', { p: p }); },
     visitCancel: function (p) { return rpc('cancel_visit', { p_visit_id: p.VisitID, p_reason: p.reason || null }); },
+    visitFix: function (p) { return rpc('fix_visit', { p_log_id: p.LogID, p_outcome: p.Outcome, p_remarks: p.Remarks, p_next_date: p.NextVisitDate || null, p_next_time: p.NextVisitTime || null, p_next_purpose: p.NextVisitPurpose || null, p_lead_status: p.LeadStatus || null }); },
     visitHistory: function (p) { return rpc('visit_history', { p_from: p.from || null, p_to: p.to || null, p_flag: p.flag || null, p_status: p.status || null, p_q: p.q || null, p_assigned_to: p.assignedTo || null }); },
 
     checkIn: async function (p) {
@@ -3265,7 +3266,50 @@ body.is-viewer .plan-grid { grid-template-columns: 1fr; }
   /* =====================================================================
    * VISIT HISTORY
    * ===================================================================== */
-  function logDetail(l) {
+  /* A visit that was auto-closed without a check-out can be filled in later by its own salesperson (7 days). */
+  const AUTO_CLOSED = 'No check-out (auto-closed)';
+  function canFix(l) {
+    if (!l || l.Outcome !== AUTO_CLOSED || !l.CheckOutTime || SV.isAdmin() || SV.isViewer()) return false;
+    if (!SV.state.user || l.UserID !== SV.state.user.UserID) return false;
+    return Date.now() - new Date(l.CheckInTime).getTime() < 7 * 86400000;
+  }
+  function fixVisit(l, done) {
+    const S = SV.state.settings, purposes = S.VisitPurposes, isLead = l.EntityType === 'Lead';
+    const ctl = SV.modal({
+      title: 'Fix visit', size: 'lg',
+      html: '<div class="ci-head"><strong>' + esc(l.CustomerName) + '</strong><span class="muted">Checked in ' + esc(SV.fmtDateTime(l.CheckInTime)) + '</span></div>' +
+        '<p class="muted">This visit was closed without a check-out. Fill in what happened so your manager sees the real result.</p>' +
+        '<form id="fx-form" novalidate>' +
+        SV.field.select('Outcome', 'Outcome', S.VisitOutcomes, { required: true, placeholder: 'Choose the outcome' }) +
+        SV.field.textarea('Remarks', 'Visit remarks', { required: true, rows: 3, maxlength: 1000, placeholder: 'What was discussed, agreed or pending?' }) +
+        (isLead ? SV.field.select('LeadStatus', 'Update lead status', S.LeadStatuses, { placeholder: 'Keep current status' }) : '') +
+        '<fieldset class="fieldset"><legend>Next visit (optional)</legend><div class="grid-3">' +
+        SV.field.input('NextVisitDate', 'Date', { type: 'date', min: SV.today() }) +
+        SV.field.input('NextVisitTime', 'Time', { type: 'time', value: '10:00' }) +
+        SV.field.select('NextVisitPurpose', 'Purpose', purposes, { value: purposes.indexOf('Follow-up') !== -1 ? 'Follow-up' : (purposes[0] || '') }) +
+        '</div></fieldset></form>',
+      footer: '<button class="btn btn-ghost" data-close>Cancel</button><button class="btn btn-signal" id="fx-go">' + icon('check') + 'Save</button>'
+    });
+    ctl.q('#fx-go').addEventListener('click', async function () {
+      const form = ctl.q('#fx-form'), btn = ctl.q('#fx-go'), d = SV.formData(form), err = {};
+      if (!d.Outcome) err.Outcome = 'Choose the outcome.';
+      if (d.Remarks.length < 5) err.Remarks = 'Enter remarks (at least 5 characters).';
+      if (d.NextVisitDate && d.NextVisitDate < SV.today()) err.NextVisitDate = 'Next visit cannot be in the past.';
+      if (d.NextVisitDate && !d.NextVisitTime) err.NextVisitTime = 'Choose a time.';
+      else if (d.NextVisitDate && d.NextVisitTime < '06:00') err.NextVisitTime = 'That is ' + SV.fmtPlanned(d.NextVisitTime) + ', in the night. Check AM / PM.';
+      if (!SV.showErrors(form, err)) return;
+      SV.busy(btn, true, 'Saving');
+      try {
+        const r = await SV.api('visitFix', { LogID: l.LogID, Outcome: d.Outcome, Remarks: d.Remarks, LeadStatus: d.LeadStatus || '',
+          NextVisitDate: d.NextVisitDate, NextVisitTime: d.NextVisitTime, NextVisitPurpose: d.NextVisitPurpose });
+        SV.cacheClear(); ctl.close();
+        SV.ok('Visit updated.' + (r && r.nextVisitId ? ' Next visit planned for ' + SV.fmtDateShort(d.NextVisitDate) + '.' : ''));
+        if (done) done();
+      } catch (e) { SV.fail(e); SV.busy(btn, false); }
+    });
+  }
+
+  function logDetail(l, onFixed) {
     const flagColor = SV.flagColor(l.CheckInFlag);
     const kv = function (k, v) { return v ? '<div><dt>' + esc(k) + '</dt><dd>' + v + '</dd></div>' : ''; };
     const ctl = SV.modal({
@@ -3281,8 +3325,11 @@ body.is-viewer .plan-grid { grid-template-columns: 1fr; }
         kv('Outcome', esc(l.Outcome)) + kv('Remarks', esc(l.Remarks)) +
         kv('Next visit', l.NextVisitDate ? esc(SV.fmtDate(l.NextVisitDate)) : '') +
         '</dl></div><div><div id="ld-map" class="map-box map-box-md"></div>' +
-        '<p class="map-legend"><span><i style="background:' + SV.maps.COLORS.planned + '"></i>Customer</span><span><i style="background:' + SV.maps.COLORS[flagColor] + '"></i>Check-in</span>' + (l.CheckOutTime ? '<span><i style="background:' + SV.maps.COLORS.active + '"></i>Check-out</span>' : '') + '</p></div></div>'
+        '<p class="map-legend"><span><i style="background:' + SV.maps.COLORS.planned + '"></i>Customer</span><span><i style="background:' + SV.maps.COLORS[flagColor] + '"></i>Check-in</span>' + (l.CheckOutTime ? '<span><i style="background:' + SV.maps.COLORS.active + '"></i>Check-out</span>' : '') + '</p></div></div>',
+      footer: canFix(l) ? '<button class="btn btn-ghost" data-close>Close</button><button class="btn btn-signal" id="ld-fix">' + icon('check') + 'Fix visit</button>' : undefined
     });
+    const fb = canFix(l) ? ctl.q('#ld-fix') : null;
+    if (fb) fb.addEventListener('click', function () { ctl.close(); fixVisit(l, onFixed); });
     const mk = [];
     if (l.CustomerLat != null) mk.push({ lat: l.CustomerLat, lng: l.CustomerLng, title: 'Customer', label: 'C', color: SV.maps.COLORS.planned });
     if (l.CheckInLat != null) mk.push({ lat: l.CheckInLat, lng: l.CheckInLng, title: 'Check-in', label: 'In', color: SV.maps.COLORS[flagColor] });
@@ -3338,7 +3385,7 @@ body.is-viewer .plan-grid { grid-template-columns: 1fr; }
             { label: 'Out', render: function (l) { return l.CheckOutTime ? esc(SV.fmtTime(l.CheckOutTime)) : '<span class="badge b-active">On site</span>'; } },
             { label: 'Duration', render: function (l) { return l.CheckOutTime ? esc(SV.fmtDuration(l.DurationMin)) : '—'; } },
             { label: 'Distance', render: function (l) { return SV.flagChip(l.CheckInFlag, l.CheckInDistanceM) || '—'; } },
-            { label: 'Outcome', render: function (l) { return l.Outcome ? esc(l.Outcome) : '—'; } }
+            { label: 'Outcome', render: function (l) { return (l.Outcome ? esc(l.Outcome) : '—') + (canFix(l) ? ' <button class="btn btn-ghost btn-sm" data-act="fix" data-id="' + esc(l.LogID) + '">Fix</button>' : ''); } }
           ]), rows: shown
         }) + (logs.length > shown.length ? '<div class="more"><button class="btn btn-ghost" data-act="more">Show more (' + (logs.length - shown.length) + ' hidden)</button></div>' : '');
         if (st.showMap) {
@@ -3372,7 +3419,8 @@ body.is-viewer .plan-grid { grid-template-columns: 1fr; }
       root.querySelector('#vh-q').addEventListener('input', function (e) { st.q = e.target.value.trim(); apply(); });
       SV.bind(root, {
         'retry-history': function () { load(); },
-        open: function (d) { const l = st.logs.find(function (x) { return x.LogID === d.id; }); if (l) logDetail(l); },
+        open: function (d) { const l = st.logs.find(function (x) { return x.LogID === d.id; }); if (l) logDetail(l, load); },
+        fix: function (d) { const l = st.logs.find(function (x) { return x.LogID === d.id; }); if (l) fixVisit(l, load); },
         more: function () { st.limit += 50; draw(); },
         'toggle-map': function (d, btn) { st.showMap = !st.showMap; btn.innerHTML = icon('pin') + (st.showMap ? 'Hide map' : 'Show map'); draw(); },
         export: function () {
