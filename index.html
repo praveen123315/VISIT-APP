@@ -1384,6 +1384,11 @@ body.is-viewer .plan-grid { grid-template-columns: 1fr; }
     return { t: h + ':' + m[2], ap: ap };
   };
   SV.fmtPlanned = function (hhmm) { const p = SV.timeParts(hhmm); return p.t + ' ' + p.ap; };
+  /* Time boxes are 24-hour on many phones (no AM/PM): explain how to get the afternoon time. */
+  SV.nightMsg = function (t) {
+    const h = parseInt(String(t).slice(0, 2), 10), pm = (h < 12 ? String(h + 12).padStart(2, '0') : String(h)) + String(t).slice(2, 5);
+    return 'That is ' + SV.fmtPlanned(t) + ', in the night. For ' + SV.fmtPlanned(pm).replace(/ am$/i, ' pm') + ' type ' + pm + ' (this box uses 24-hour time).';
+  };
   SV.fmtDuration = function (min) {
     if (min == null || min === '' || isNaN(min)) return '—';
     min = Math.round(+min);
@@ -1942,7 +1947,7 @@ body.is-viewer .plan-grid { grid-template-columns: 1fr; }
       else if (d.PlannedDate < SV.today()) err.PlannedDate = 'Visit date cannot be in the past.';
       if (!d.PlannedTime) err.PlannedTime = 'Choose a time.';
       // 13% of the visits planned in the old app were between midnight and 6 am: AM/PM picked by mistake.
-      else if (d.PlannedTime < '06:00') err.PlannedTime = 'That is ' + SV.fmtPlanned(d.PlannedTime) + ', in the night. Check AM / PM.';
+      else if (d.PlannedTime < '06:00') err.PlannedTime = SV.nightMsg(d.PlannedTime);
       if (!d.Purpose) err.Purpose = 'Choose a purpose.';
       return { data: d, errors: err };
     },
@@ -2095,7 +2100,7 @@ body.is-viewer .plan-grid { grid-template-columns: 1fr; }
         if (d.Remarks.length < 5) err.Remarks = 'Enter remarks (at least 5 characters).';
         if (d.NextVisitDate && d.NextVisitDate < SV.today()) err.NextVisitDate = 'Next visit cannot be in the past.';
         if (d.NextVisitDate && !d.NextVisitTime) err.NextVisitTime = 'Choose a time.';
-        else if (d.NextVisitDate && d.NextVisitTime < '06:00') err.NextVisitTime = 'That is ' + SV.fmtPlanned(d.NextVisitTime) + ', in the night. Check AM / PM.';
+        else if (d.NextVisitDate && d.NextVisitTime < '06:00') err.NextVisitTime = SV.nightMsg(d.NextVisitTime);
         if (!SV.showErrors(form, err)) return;
         SV.busy(btn, true, 'Getting location');
         let pos;
@@ -3296,7 +3301,7 @@ body.is-viewer .plan-grid { grid-template-columns: 1fr; }
       if (d.Remarks.length < 5) err.Remarks = 'Enter remarks (at least 5 characters).';
       if (d.NextVisitDate && d.NextVisitDate < SV.today()) err.NextVisitDate = 'Next visit cannot be in the past.';
       if (d.NextVisitDate && !d.NextVisitTime) err.NextVisitTime = 'Choose a time.';
-      else if (d.NextVisitDate && d.NextVisitTime < '06:00') err.NextVisitTime = 'That is ' + SV.fmtPlanned(d.NextVisitTime) + ', in the night. Check AM / PM.';
+      else if (d.NextVisitDate && d.NextVisitTime < '06:00') err.NextVisitTime = SV.nightMsg(d.NextVisitTime);
       if (!SV.showErrors(form, err)) return;
       SV.busy(btn, true, 'Saving');
       try {
